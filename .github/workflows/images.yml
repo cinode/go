@@ -13,7 +13,13 @@ on:
   push: {}
 
 env:
-  REGISTRY: ghcr.io
+  # To use other registry than ghcr.io set the CONTAINER_REGISTRY and
+  # CONTAINER_REGISTRY_USER variables and the CONTAINER_REGISTRY_TOKEN secret
+  REGISTRY: >-
+    ${{
+      vars.CONTAINER_REGISTRY
+      || 'ghcr.io'
+    }}
   IMAGE_BASE_NAME: ${{ github.repository_owner }}
 
 jobs:
@@ -28,8 +34,10 @@ jobs:
           - name: web_proxy
           - name: static_datastore_builder
           - name: public_node
-    env:
-      OUTPUTS_DIR: /tmp/outputs
+    outputs:
+      web_proxy: ${{ steps.image.outputs.web_proxy }}
+      static_datastore_builder: ${{ steps.image.outputs.static_datastore_builder }}
+      public_node: ${{ steps.image.outputs.public_node }}
 
     steps:
       - name: Checkout repository
@@ -39,8 +47,16 @@ jobs:
         uses: docker/login-action@f054a8b539a109f9f41c372932f1ae047eff08c9
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: >-
+            ${{
+              vars.CONTAINER_REGISTRY_USER
+              || github.actor
+            }}
+          password: >-
+            ${{
+              secrets.CONTAINER_REGISTRY_TOKEN
+              || secrets.GITHUB_TOKEN
+            }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -71,49 +87,18 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-      - name: Prepare artifacts
+      # Every matrix job sets only the output named after its own image
+      - name: Export image reference
+        id: image
         run: |
-          mkdir -p  "$OUTPUTS_DIR"
-          jq -c '{
-            "${{ matrix.app.name }}": (
-                "${{ env.REGISTRY }}/${{ env.IMAGE_BASE_NAME }}/${{ matrix.app.name }}@" + .["containerimage.digest"]
-            )
-          }' <<EOF >> "$OUTPUTS_DIR/image"
-            ${{ steps.build_and_push.outputs.metadata }}
-          EOF
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: image_${{ matrix.app.name }}
-          path: ${{ env.OUTPUTS_DIR }}/image
-  
-  images:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    needs: build-and-push-image
-    env:
-      OUTPUTS_DIR: /tmp/outputs
-    outputs:
-      images: ${{ steps.images.outputs.images }}
-
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: /tmp/outputs
-          pattern: image_*
-      - run: ls /tmp/outputs || true
-      - run: cat /tmp/outputs/*/image || true
-      - id: images
-        run: echo "images=$( cat /tmp/outputs/*/image | jq -sc add )" >> "$GITHUB_OUTPUT"
+          echo "${{ matrix.app.name }}=${{ env.REGISTRY }}/${{ env.IMAGE_BASE_NAME }}/${{ matrix.app.name }}@${{ steps.build_and_push.outputs.digest }}" >> "$GITHUB_OUTPUT"
 
   test-docker-images:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: read
-    needs: images
+    needs: build-and-push-image
 
     strategy:
       matrix:
@@ -125,16 +110,16 @@ jobs:
           - linux/riscv64
 
     env:
-      IMG_STATIC_DATASTORE_BUILDER: ${{ fromJSON(needs.images.outputs.images).static_datastore_builder }}
-      IMG_PUBLIC_NODE: ${{ fromJSON(needs.images.outputs.images).public_node }}
-      IMG_WEB_PROXY: ${{ fromJSON(needs.images.outputs.images).web_proxy }}
+      IMG_STATIC_DATASTORE_BUILDER: ${{ needs.build-and-push-image.outputs.static_datastore_builder }}
+      IMG_PUBLIC_NODE: ${{ needs.build-and-push-image.outputs.public_node }}
+      IMG_WEB_PROXY: ${{ needs.build-and-push-image.outputs.web_proxy }}
       NETWORK_NAME: "cinode/${{ matrix.arch }}"
 
     steps:
       - name: Dump docker images info
         run: |
           jq . <<EOF
-            ${{ needs.images.outputs.images }}
+            ${{ toJSON(needs.build-and-push-image.outputs) }}
           EOF
 
       - name: Checkout repository
@@ -144,8 +129,16 @@ jobs:
         uses: docker/login-action@f054a8b539a109f9f41c372932f1ae047eff08c9
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: >-
+            ${{
+              vars.CONTAINER_REGISTRY_USER
+              || github.actor
+            }}
+          password: >-
+            ${{
+              secrets.CONTAINER_REGISTRY_TOKEN
+              || secrets.GITHUB_TOKEN
+            }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
