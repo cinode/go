@@ -64,6 +64,11 @@ jobs:
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          # If the docker daemon outlives the job, the builder and its local cache are
+          # reused by next jobs, otherwise only the cache from the registry is used
+          name: cinode
+          cleanup: false
 
       - name: Docker meta
         id: meta
@@ -86,6 +91,8 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_BASE_NAME }}/${{ matrix.app.name }}:buildcache
+          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_BASE_NAME }}/${{ matrix.app.name }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true
 
       # Every matrix job sets only the output named after its own image
       - name: Export image reference

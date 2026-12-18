@@ -15,15 +15,19 @@ COPY go.mod go.sum ./
 RUN go mod download
 RUN go mod verify
 
-# Bring in and test the source code
+# Bring in and test the source code, go build cache is kept in the builder.
+# Modules are not mounted, those are in a layer that is cached in the registry
 COPY . .
-RUN go vet -v ./...
-RUN go test -v ./...
+RUN --mount=type=cache,target=/home/go/.cache/go-build,uid=1000,gid=1000 \
+    go vet -v ./...
+RUN --mount=type=cache,target=/home/go/.cache/go-build,uid=1000,gid=1000 \
+    go test -v ./...
 
 # Build binary
 ENV CGO_ENABLED=0
 ARG TARGETOS TARGETARCH
-RUN GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \
+RUN --mount=type=cache,target=/home/go/.cache/go-build,uid=1000,gid=1000 \
+    GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \
     go build \
         -v \
         -ldflags="-w -s" \
