@@ -110,10 +110,9 @@ jobs:
           - linux/riscv64
 
     env:
-      IMG_STATIC_DATASTORE_BUILDER: ${{ needs.build-and-push-image.outputs.static_datastore_builder }}
-      IMG_PUBLIC_NODE: ${{ needs.build-and-push-image.outputs.public_node }}
-      IMG_WEB_PROXY: ${{ needs.build-and-push-image.outputs.web_proxy }}
-      NETWORK_NAME: "cinode/${{ matrix.arch }}"
+      INDEX_STATIC_DATASTORE_BUILDER: ${{ needs.build-and-push-image.outputs.static_datastore_builder }}
+      INDEX_PUBLIC_NODE: ${{ needs.build-and-push-image.outputs.public_node }}
+      INDEX_WEB_PROXY: ${{ needs.build-and-push-image.outputs.web_proxy }}
 
     steps:
       - name: Dump docker images info
@@ -143,27 +142,65 @@ jobs:
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
+      - name: Locate sample data
+        run: |
+          echo "SAMPLE_DATA=$(pwd)/testvectors" >> "$GITHUB_ENV"
+
+      - name: Select platform-specific images
+        run: |
+          select_image() {
+            DIGEST="$(
+              docker buildx imagetools inspect "$2" --format '{{json .Manifest}}' \
+              | jq -er --arg platform "${{ matrix.arch }}" '
+                  [
+                    .manifests[]
+                    | select( ( [ .platform | .os, .architecture, .variant // empty ] | join("/") ) == $platform )
+                    | .digest
+                  ][0]
+                '
+            )"
+            echo "$1=${2%@*}@${DIGEST}" | tee -a "$GITHUB_ENV"
+          }
+
+          select_image IMG_STATIC_DATASTORE_BUILDER "$INDEX_STATIC_DATASTORE_BUILDER"
+          select_image IMG_PUBLIC_NODE "$INDEX_PUBLIC_NODE"
+          select_image IMG_WEB_PROXY "$INDEX_WEB_PROXY"
+
+      - name: Prepare docker network and volumes
+        run: |
+          PREFIX="cinode-${{ github.run_id }}-${{ github.run_attempt }}-$( echo "${{ matrix.arch }}" | tr / - )"
+
+          echo "NETWORK_NAME=${PREFIX}" >> "$GITHUB_ENV"
+          echo "SAMPLE_VOLUME=${PREFIX}-sample" >> "$GITHUB_ENV"
+          echo "WORK_VOLUME=${PREFIX}-work" >> "$GITHUB_ENV"
+          echo "DATASTORE_CONTAINER=${PREFIX}-datastore" >> "$GITHUB_ENV"
+          echo "WEB_PROXY_CONTAINER=${PREFIX}-web-proxy" >> "$GITHUB_ENV"
+
+          docker network create "$PREFIX"
+
+          tar -C "$SAMPLE_DATA" -c . \
+          | docker run \
+            --rm \
+            --interactive \
+            --user 0:0 \
+            --volume "${PREFIX}-sample:/data" \
+            --volume "${PREFIX}-work:/work" \
+            curlimages/curl \
+            sh -c 'tar -x -C /data && chmod 1777 /work'
+
       - name: Compile simple dataset
         run: |
-          mkdir /tmp/cinode
-
           docker run \
             --platform "${{ matrix.arch }}" \
             --rm \
-            --interactive \
             --read-only \
-            --volume "/tmp/cinode:/tmp" \
-            --volume "$(pwd)/testvectors:/data:ro" \
-            --user $(id -u ${USER}):$(id -g ${USER}) \
+            --volume "${WORK_VOLUME}:/tmp" \
+            --volume "${SAMPLE_VOLUME}:/data:ro" \
             "$IMG_STATIC_DATASTORE_BUILDER" \
             compile \
             --source /data \
             --destination /tmp/encrypted \
-          > /tmp/cinode/compile_result.json
-
-      - name: Create docker network
-        run: |
-          docker network create "$NETWORK_NAME"
+          > "${RUNNER_TEMP}/compile_result.json"
 
       - name: Run public datastore node
         run: |
@@ -172,11 +209,12 @@ jobs:
             --detach \
             --read-only \
             --network "$NETWORK_NAME" \
-            --volume "/tmp/cinode/encrypted:/data:ro" \
-            --env CINODE_MAIN_DATASTORE=/data \
-            --name datastore \
+            --network-alias datastore \
+            --volume "${WORK_VOLUME}:/data:ro" \
+            --env CINODE_MAIN_DATASTORE=/data/encrypted \
+            --name "$DATASTORE_CONTAINER" \
             "$IMG_PUBLIC_NODE"
-      
+
       - name: Run web proxy
         run: |
           docker run \
@@ -184,9 +222,10 @@ jobs:
             --detach \
             --read-only \
             --network "$NETWORK_NAME" \
-            --env CINODE_ENTRYPOINT="$( cat /tmp/cinode/compile_result.json | jq -r .entrypoint )" \
+            --network-alias web_proxy \
+            --env CINODE_ENTRYPOINT="$( jq -r .entrypoint "${RUNNER_TEMP}/compile_result.json" )" \
             --env CINODE_ADDITIONAL_DATASTORE_1="http://datastore:8080/" \
-            --name web_proxy \
+            --name "$WEB_PROXY_CONTAINER" \
             "$IMG_WEB_PROXY"
 
       - name: Inspect docker environment
@@ -196,33 +235,43 @@ jobs:
         run: |
           docker run \
             --rm \
-            --interactive \
             --network "$NETWORK_NAME" \
             --read-only \
             --mount type=tmpfs,destination=/tmp \
-            --volume "$(pwd)/testvectors:/data:ro" \
-            --user $(id -u ${USER}):$(id -g ${USER}) \
+            --volume "${SAMPLE_VOLUME}:/data:ro" \
             curlimages/curl \
             sh \
             -c '
               set -euo pipefail
               cd /data
+              COUNT=0
               while read f; do
                 FILE_HASH="$( cat "$f" | sha256sum )"
-                WEB_HASH="$( curl -s "http://web_proxy:8080/${f}" | sha256sum )"
+                WEB_HASH="$( curl -s --retry 10 --retry-connrefused "http://web_proxy:8080/${f}" | sha256sum )"
                 echo "${FILE_HASH} ${f}"
                 diff <( echo "$FILE_HASH" ) <( echo "$WEB_HASH" )
+                COUNT=$(( COUNT + 1 ))
               done < <( find . -type f -print )
+              echo "Checked ${COUNT} files"
+              [ "$COUNT" -gt 0 ]
             '
 
       - name: Dump datastore logs
         if: always()
-        run: docker logs datastore
+        run: docker logs "$DATASTORE_CONTAINER"
 
       - name: Dump web_proxy logs
         if: always()
-        run: docker logs web_proxy
+        run: docker logs "$WEB_PROXY_CONTAINER"
 
       - name: Inspect docker environment
         if: always()
         run: docker ps
+
+      - name: Clean up docker environment
+        if: always()
+        run: |
+          docker rm --force "$DATASTORE_CONTAINER" "$WEB_PROXY_CONTAINER" || true
+          docker network rm "$NETWORK_NAME" || true
+          docker volume rm "$SAMPLE_VOLUME" "$WORK_VOLUME" || true
+          docker image rm "$IMG_STATIC_DATASTORE_BUILDER" "$IMG_PUBLIC_NODE" "$IMG_WEB_PROXY" || true
