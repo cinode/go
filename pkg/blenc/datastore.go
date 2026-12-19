@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -21,6 +21,7 @@ import (
 	"crypto/rand"
 	"io"
 	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/cinode/go/pkg/blobtypes"
@@ -33,17 +34,35 @@ import (
 // the storage layer
 func FromDatastore(ds datastore.DS) BE {
 	return &beDatastore{
-		ds:   ds,
-		rand: rand.Reader,
-		generateVersion: func() uint64 {
-			// nolint:gosec // UnixMicro should never return negative value
-			return uint64(time.Now().UnixMicro() & math.MaxInt64)
-		},
-		newSecureFifo: securefifo.New,
+		ds:              ds,
+		rand:            rand.Reader,
+		generateVersion: monotonicVersionSource(time.Now),
+		newSecureFifo:   securefifo.New,
 	}
 }
 
 type versionSource func() uint64
+
+// monotonicVersionSource generates versions from the current time. Every version is greater than the previous one,
+// even if the clock did not advance in between, which happens on systems with a coarse clock such as Windows.
+func monotonicVersionSource(now func() time.Time) versionSource {
+	var last atomic.Uint64
+	return func() uint64 {
+		for {
+			// nolint:gosec // UnixMicro should never return negative value
+			version := uint64(now().UnixMicro() & math.MaxInt64)
+			// Load the previous version right before the swap, reading the clock in between
+			// would make it more likely that another goroutine swaps it first
+			prev := last.Load()
+			if version <= prev {
+				version = prev + 1
+			}
+			if last.CompareAndSwap(prev, version) {
+				return version
+			}
+		}
+	}
+}
 
 type secureFifoGenerator func() (securefifo.Writer, error)
 
