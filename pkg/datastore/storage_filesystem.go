@@ -112,7 +112,7 @@ func (w *fileSystemWriteCloser) Close() error {
 		return err
 	}
 
-	err = os.Rename(w.fs.Name(), w.destName)
+	err = renameFile(w.fs.Name(), w.destName)
 	if err != nil {
 		return err
 	}

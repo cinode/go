@@ -73,7 +73,7 @@ func (w *rawFilesystemWriter) Close() error {
 		return err
 	}
 
-	return os.Rename(w.file.Name(), w.destFileName)
+	return renameFile(w.file.Name(), w.destFileName)
 }
 
 func (w *rawFilesystemWriter) Cancel() {
