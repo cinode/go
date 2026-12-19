@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -67,6 +67,10 @@ func TestFilesystemSaveFailureDir(t *testing.T) {
 }
 
 func TestFilesystemSaveFailureTempFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root is not restricted by directory permissions")
+	}
+
 	fs := temporaryFS(t)
 
 	// Create blob's directory as unmodifiable
@@ -117,13 +121,9 @@ func TestFilesystemDeleteNotFound(t *testing.T) {
 func TestFilesystemExistsFailure(t *testing.T) {
 	fs := temporaryFS(t)
 
-	// Create blob's directory as unmodifiable
-	fName := fs.getFileName(testutils.EmptyBlobNameStatic, fsSuffixCurrent)
-	dirPath := filepath.Dir(fName)
-	err := os.MkdirAll(dirPath, 0o777)
-	require.NoError(t, err)
-	defer protect(t, dirPath)()
+	// Null byte is not allowed in paths on any system
+	fs.path += "\x00"
 
-	_, err = fs.exists(t.Context(), testutils.EmptyBlobNameStatic)
+	_, err := fs.exists(t.Context(), testutils.EmptyBlobNameStatic)
 	require.IsType(t, &os.PathError{}, err)
 }
