@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -19,6 +19,7 @@ package securefifo
 import (
 	"crypto/cipher"
 	"crypto/rand"
+	"errors"
 	"io"
 	"os"
 
@@ -47,7 +48,10 @@ type secureFifo struct {
 }
 
 func (f *secureFifo) Close() error {
-	return f.fl.Close()
+	return errors.Join(
+		f.fl.Close(),
+		postCloseRemove(f.fl.Name()),
+	)
 }
 
 func (f *secureFifo) getStream() cipher.Stream {
@@ -145,17 +149,15 @@ func New() (wr Writer, err error) {
 		}
 	}()
 
-	// Supported on Linux (to check on Mac OSX) - unlinking already opened file
-	// will still allow reading / writing that file by using already opened handles
-	err = os.Remove(tempFile.Name())
-	if err != nil {
-		return nil, err
-	}
-
 	sf := &secureFifo{
 		key:   randData[:chacha20.KeySize],
 		nonce: randData[chacha20.KeySize:],
 		fl:    tempFile,
+	}
+
+	err = postCreateRemove(tempFile.Name())
+	if err != nil {
+		return nil, err
 	}
 
 	return &writer{
