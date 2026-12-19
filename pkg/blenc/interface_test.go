@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -23,6 +23,7 @@ import (
 	"io"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/cinode/go/pkg/blobtypes"
 	"github.com/cinode/go/pkg/common"
@@ -220,6 +221,11 @@ func (s *BlencTestSuite) TestDynamicLinkSuccessPath() {
 
 		t.Run("must correctly update dynamic link", func(t *testing.T) {
 			data3 := []byte("Hello Universe!")
+
+			// The version of the link is taken from the clock, make sure it advanced since the link was created.
+			// The clock on Windows is coarse enough to return the same time otherwise.
+			// TODO: Remove once versions are guaranteed to grow even if the clock did not advance
+			time.Sleep(20 * time.Millisecond)
 
 			err = s.be.Update(t.Context(), bn2, ai2, key2, bytes.NewReader(data3))
 			require.NoError(t, err)
