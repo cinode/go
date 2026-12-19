@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -142,13 +142,13 @@ func TestDatastoreDetectCorruptedRead(t *testing.T) {
 }
 
 func TestInvalidInFileSystemParameters(t *testing.T) {
-	ds, err := InFileSystem("/some:invalid;path?*")
+	ds, err := InFileSystem("/some:invalid;path?*\x00")
 	require.IsType(t, &fs.PathError{}, err)
 	require.Nil(t, ds)
 }
 
 func TestInvalidInRawFileSystemParameters(t *testing.T) {
-	ds, err := InRawFileSystem("/some:invalid;path?*")
+	ds, err := InRawFileSystem("/some:invalid;path?*\x00")
 	require.IsType(t, &fs.PathError{}, err)
 	require.Nil(t, ds)
 }

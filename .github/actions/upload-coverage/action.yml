@@ -1,0 +1,18 @@
+name: Upload coverage
+description: >
+  Upload the coverage profile to external services. Kept as a local action,
+  some CI servers download actions of all workflow steps in advance, even of
+  those that are skipped, and may not have access to the ones used here.
+inputs:
+  profile:
+    description: Path to the coverage profile
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: shogo82148/actions-goveralls@v1
+      with:
+        path-to-profile: ${{ inputs.profile }}
+    - uses: codecov/codecov-action@v5
+      with:
+        files: ${{ inputs.profile }}
