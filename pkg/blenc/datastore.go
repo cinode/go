@@ -49,9 +49,11 @@ func monotonicVersionSource(now func() time.Time) versionSource {
 	var last atomic.Uint64
 	return func() uint64 {
 		for {
-			prev := last.Load()
 			// nolint:gosec // UnixMicro should never return negative value
 			version := uint64(now().UnixMicro() & math.MaxInt64)
+			// Load the previous version right before the swap, reading the clock in between
+			// would make it more likely that another goroutine swaps it first
+			prev := last.Load()
 			if version <= prev {
 				version = prev + 1
 			}
