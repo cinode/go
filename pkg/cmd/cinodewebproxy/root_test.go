@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -35,13 +35,14 @@ import (
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/internal/utilities/cipherfactory"
+	"github.com/cinode/go/pkg/utilities/golang"
 	"github.com/cinode/go/testvectors/testblobs"
 	"github.com/jbenet/go-base58"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGetConfig(t *testing.T) {
-	os.Clearenv()
+	golang.UnsetTestEnvPrefix(t, "CINODE_")
 
 	t.Run("default config", func(t *testing.T) {
 		cfg, err := getConfig()
@@ -282,7 +283,7 @@ func TestExecuteWithConfig(t *testing.T) {
 }
 
 func TestExecute(t *testing.T) {
-	os.Clearenv()
+	golang.UnsetTestEnvPrefix(t, "CINODE_")
 
 	t.Run("valid configuration", func(t *testing.T) {
 		ep := testblobs.DynamicLink.Entrypoint()

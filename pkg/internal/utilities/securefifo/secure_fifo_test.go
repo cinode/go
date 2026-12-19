@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -93,9 +93,11 @@ func TestSecureFifoFileAccess(t *testing.T) {
 	require.EqualValues(t, len(data), n)
 
 	// The file must not physically exist - it is unlinked so only the open handles
-	// keep it on disk
+	// keep it on disk, unless the system can not remove an open file
 	fl := w.(*writer).sf.fl
-	require.NoFileExists(t, fl.Name())
+	if tempFileRemovedWhileOpen {
+		require.NoFileExists(t, fl.Name())
+	}
 
 	_, err = fl.Seek(0, io.SeekStart)
 	require.NoError(t, err)
@@ -107,7 +109,8 @@ func TestSecureFifoFileAccess(t *testing.T) {
 	err = w.Close()
 	require.NoError(t, err)
 
-	// File must be closed
+	// File must be closed and removed
 	err = fl.Close()
 	require.ErrorIs(t, err, os.ErrClosed)
+	require.NoFileExists(t, fl.Name())
 }

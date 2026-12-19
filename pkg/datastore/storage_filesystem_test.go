@@ -67,9 +67,7 @@ func TestFilesystemSaveFailureDir(t *testing.T) {
 }
 
 func TestFilesystemSaveFailureTempFile(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root is not restricted by directory permissions")
-	}
+	skipIfDirPermissionsNotEnforced(t)
 
 	fs := temporaryFS(t)
 

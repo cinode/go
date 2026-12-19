@@ -382,7 +382,7 @@ func TestInvalidOptions(t *testing.T) {
 				"--destination", t.TempDir(),
 				"--writer-info-file", "/invalid/file/name/with/writer/info",
 			},
-			errorContains: "no such file or directory",
+			errorContains: "Couldn't read data from the writer info file",
 		},
 		{
 			name: "empty root writer info file",
