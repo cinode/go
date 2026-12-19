@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,16 +20,16 @@ import (
 	"context"
 	"log/slog"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
+	"github.com/cinode/go/pkg/utilities/golang"
 	"github.com/cinode/go/testvectors/testblobs"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGetConfig(t *testing.T) {
-	os.Clearenv()
+	golang.UnsetTestEnvPrefix(t, "CINODE_")
 
 	t.Run("default config", func(t *testing.T) {
 		cfg, err := getConfig()

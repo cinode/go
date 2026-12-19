@@ -34,11 +34,12 @@ import (
 	"github.com/cinode/go/pkg/cinodefs/uploader"
 	"github.com/cinode/go/pkg/cmd/cinodewebproxy"
 	"github.com/cinode/go/pkg/datastore"
+	"github.com/cinode/go/pkg/utilities/golang"
 	"github.com/stretchr/testify/require"
 )
 
 func TestIntegration(t *testing.T) {
-	os.Clearenv()
+	golang.UnsetTestEnvPrefix(t, "CINODE_")
 
 	// Prepare test filesystem
 	testFS := fstest.MapFS{
