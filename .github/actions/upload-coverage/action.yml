@@ -7,12 +7,20 @@ inputs:
   profile:
     description: Path to the coverage profile
     required: true
+  platform:
+    description: >
+      Platform the coverage was collected on, uploads from all platforms of one
+      commit are combined into one report
+    required: true
 runs:
   using: composite
   steps:
     - uses: shogo82148/actions-goveralls@v1
       with:
         path-to-profile: ${{ inputs.profile }}
+        flag-name: ${{ inputs.platform }}
+        parallel: true
     - uses: codecov/codecov-action@v5
       with:
         files: ${{ inputs.profile }}
+        flags: ${{ inputs.platform }}

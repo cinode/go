@@ -44,11 +44,7 @@ jobs:
           PREFIX="github.com/${GITHUB_REPOSITORY}"
 
           go test -v \
-            ${{
-              matrix.os == 'ubuntu-latest'
-              && '-coverprofile=profile.cov'
-              || ''
-            }} \
+            -coverprofile=profile.cov \
             $(
               go list ./... \
               | grep -v "${PREFIX}/cmd" \
@@ -57,10 +53,20 @@ jobs:
               | grep -v "${PREFIX}/pkg/datastore/testutils/generate" \
             )
       - uses: ./.github/actions/upload-coverage
-        if: >-
-          ${{
-            matrix.os == 'ubuntu-latest'
-            && github.server_url == 'https://github.com'
-          }}
+        if: github.server_url == 'https://github.com'
         with:
           profile: profile.cov
+          platform: ${{ matrix.os }}
+
+  # Coverage of all platforms is combined into one report once every job uploaded its part
+  coverage:
+    needs: tests
+    # Close the coverage report even if some jobs failed, it would wait for them otherwise
+    if: ${{ !cancelled() && github.server_url == 'https://github.com' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: shogo82148/actions-goveralls@v1
+        with:
+          parallel-finished: true
