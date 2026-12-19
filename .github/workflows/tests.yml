@@ -14,8 +14,6 @@ jobs:
             || '["ubuntu-latest"]'
           ) }}
     runs-on: ${{ matrix.os }}
-    # Set for the whole job, expressions in continue-on-error of a step are not supported everywhere
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     defaults:
       run:
         # Windows would use PowerShell otherwise, which can not run the steps below
