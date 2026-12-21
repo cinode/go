@@ -19,10 +19,10 @@ jobs:
         # Windows would use PowerShell otherwise, which can not run the steps below
         shell: bash
     steps:
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check if generated files are up to date
         if: matrix.os == 'ubuntu-latest'
