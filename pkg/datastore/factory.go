@@ -47,24 +47,44 @@ var (
 //   - memory:// - creates a local in-process datastore without persistent storage
 //   - <path> - equivalent to file://<path>
 func FromLocation(location string) (DS, error) {
+	s, err := BackendFromLocation(location)
+	if err != nil {
+		return nil, err
+	}
+	return datastore.New(s), nil
+}
+
+// BackendFromLocation creates new instance of the storage backend from location string,
+// see FromLocation for the list of supported locations.
+//
+// The backend does not validate the data, use it only to build a datastore on top of it.
+func BackendFromLocation(location string) (datastore.StorageBackend, error) {
 	switch {
 	case strings.HasPrefix(location, filePrefix):
-		return InFileSystem(location[len(filePrefix):])
+		return backendOrError(newStorageFilesystem(location[len(filePrefix):]))
 
 	case strings.HasPrefix(location, rawFilePrefix):
-		return InRawFileSystem(location[len(rawFilePrefix):])
+		return backendOrError(newStorageRawFilesystem(location[len(rawFilePrefix):]))
 
 	case strings.HasPrefix(location, webPrefixHTTP),
 		strings.HasPrefix(location, webPrefixHTTPS):
-		return FromWeb(location)
+		return backendOrError(newStorageWeb(location))
 
 	case strings.HasPrefix(location, memoryPrefix):
 		if location != memoryPrefix {
 			return nil, ErrInvalidMemoryLocation
 		}
-		return datastore.InMemory(), nil
+		return datastore.NewMemoryStorageBackend(), nil
 
 	default:
-		return InFileSystem(location)
+		return backendOrError(newStorageFilesystem(location))
 	}
+}
+
+// backendOrError avoids returning a nil pointer wrapped in a non-nil interface
+func backendOrError[T datastore.StorageBackend](s T, err error) (datastore.StorageBackend, error) {
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
 }

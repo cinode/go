@@ -70,27 +70,28 @@ func TestDatastoreAddress(t *testing.T) {
 
 func TestNewFromLocation(t *testing.T) {
 	for _, d := range []struct {
-		expectedType any
 		expectedKind string
 		location     string
+		remote       bool
 	}{
 		{location: "file://" + t.TempDir(), expectedKind: "FileSystem"},
 		{location: "file-raw://" + t.TempDir(), expectedKind: "RawFileSystem"},
 		{location: "memory://", expectedKind: "Memory"},
-		{location: "http://some.domain.com", expectedType: &webConnector{}, expectedKind: "Web"},
-		{location: "https://some.domain.com", expectedType: &webConnector{}, expectedKind: "Web"},
+		{location: "http://some.domain.com", expectedKind: "Web", remote: true},
+		{location: "https://some.domain.com", expectedKind: "Web", remote: true},
 		{location: t.TempDir(), expectedKind: "FileSystem"},
 	} {
 		t.Run(d.location, func(t *testing.T) {
 			ds, err := FromLocation(d.location)
 			require.NoError(t, err)
-			if d.expectedType != nil {
-				require.IsType(t, d.expectedType, ds)
-			} else {
-				// Local datastores must validate blobs
+			if !d.remote {
 				requireValidatingDatastore(t, ds)
 			}
 			require.Equal(t, d.expectedKind, ds.Kind())
+
+			backend, err := BackendFromLocation(d.location)
+			require.NoError(t, err)
+			require.Equal(t, d.expectedKind, backend.Kind())
 		})
 	}
 
@@ -98,5 +99,22 @@ func TestNewFromLocation(t *testing.T) {
 		ds, err := FromLocation("memory://some-invalid-parameter")
 		require.ErrorIs(t, err, ErrInvalidMemoryLocation)
 		require.Nil(t, ds)
+	})
+
+	t.Run("invalid locations", func(t *testing.T) {
+		for _, location := range []string{
+			"file://\x00",
+			"file-raw://\x00",
+			"http://bad host",
+			"\x00",
+		} {
+			ds, err := FromLocation(location)
+			require.Error(t, err)
+			require.Nil(t, ds)
+
+			backend, err := BackendFromLocation(location)
+			require.Error(t, err)
+			require.Nil(t, backend)
+		}
 	})
 }
