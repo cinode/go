@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cinode/go-core/public/datastore"
 	dsimpl "github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/datastore/multisource"
 	"github.com/cinode/go/pkg/utilities/httpserver"
@@ -66,18 +67,18 @@ func executeWithConfig(ctx context.Context, cfg *config) error {
 }
 
 func buildHTTPHandler(cfg *config) (http.Handler, error) {
-	mainDS, err := dsimpl.FromLocation(cfg.mainDSLocation)
+	mainDS, err := dsimpl.BackendFromLocation(cfg.mainDSLocation)
 	if err != nil {
 		return nil, fmt.Errorf("could not create main datastore: %w", err)
 	}
 
-	additionalDSs := []dsimpl.DS{} //nolint:staticcheck // FromLocation returns legacy DS
+	additionalDSs := []*datastore.DS{}
 	for _, loc := range cfg.additionalDSLocations {
 		ds, err := dsimpl.FromLocation(loc)
 		if err != nil {
 			return nil, fmt.Errorf("could not create additional datastores: %w", err)
 		}
-		additionalDSs = append(additionalDSs, ds)
+		additionalDSs = append(additionalDSs, dsimpl.ToCore(ds)) //nolint:staticcheck // FromLocation returns legacy DS
 	}
 
 	ds := multisource.New(

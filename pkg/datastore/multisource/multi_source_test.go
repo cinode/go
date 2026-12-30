@@ -14,7 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-//nolint:staticcheck // testing multisource with legacy datastore.DS
 package multisource
 
 import (
@@ -31,18 +30,20 @@ import (
 
 	"github.com/cinode/go-core/public/blob"
 	"github.com/cinode/go-core/public/blobtypes"
-	coredatastore "github.com/cinode/go-core/public/datastore"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go-core/public/datastore/conformance"
 	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/internal/blobtypes/dynamiclink"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
 func TestInterface(t *testing.T) {
-	conformance.RunDatastoreTests(t, func(t *testing.T) *coredatastore.DS {
-		return datastore.ToCore(New(coredatastore.InMemory()))
+	conformance.RunStorageBackendTests(t, func(t *testing.T) datastore.StorageBackend {
+		return newBackend(datastore.NewMemoryStorageBackend())
+	})
+	conformance.RunDatastoreTests(t, func(t *testing.T) *datastore.DS {
+		return New(datastore.NewMemoryStorageBackend())
 	})
 }
 
@@ -54,7 +55,7 @@ func TestMultiSourceDatastore(t *testing.T) {
 	suite.Run(t, &MultiSourceDatastoreTestSuite{})
 }
 
-func (s *MultiSourceDatastoreTestSuite) addStaticBlob(ds datastore.DS, c string) *blob.Name {
+func (s *MultiSourceDatastoreTestSuite) addStaticBlob(ds *datastore.DS, c string) *blob.Name {
 	t := s.T()
 
 	hash := sha256.Sum256([]byte(c))
@@ -65,7 +66,7 @@ func (s *MultiSourceDatastoreTestSuite) addStaticBlob(ds datastore.DS, c string)
 	return name
 }
 
-func (s *MultiSourceDatastoreTestSuite) fetchBlob(ds datastore.DS, n *blob.Name) string {
+func (s *MultiSourceDatastoreTestSuite) fetchBlob(ds *datastore.DS, n *blob.Name) string {
 	t := s.T()
 
 	rc, err := ds.Open(t.Context(), n)
@@ -80,25 +81,26 @@ func (s *MultiSourceDatastoreTestSuite) fetchBlob(ds datastore.DS, n *blob.Name)
 	return string(data)
 }
 
-func (s *MultiSourceDatastoreTestSuite) ensureNotFound(ds datastore.DS, n *blob.Name) {
+func (s *MultiSourceDatastoreTestSuite) ensureNotFound(ds *datastore.DS, n *blob.Name) {
 	t := s.T()
 
 	_, err := ds.Open(t.Context(), n)
-	require.ErrorIs(t, err, coredatastore.ErrNotFound)
+	require.ErrorIs(t, err, datastore.ErrNotFound)
 }
 
 func (s *MultiSourceDatastoreTestSuite) TestStaticBlobPropagation() {
 	t := s.T()
 
-	main := coredatastore.InMemory()
-	add1 := coredatastore.InMemory()
-	add2 := coredatastore.InMemory()
+	main := datastore.NewMemoryStorageBackend()
+	add1 := datastore.InMemory()
+	add2 := datastore.InMemory()
 
-	ds := New(
+	backend := newBackend(
 		main,
 		WithDynamicDataRefreshTime(time.Hour),
 		WithAdditionalDatastores(add1, add2),
-	).(*multiSourceDatastore)
+	)
+	ds := datastore.New(backend)
 
 	bn1 := s.addStaticBlob(add1, "Hello world 1")
 	bn2 := s.addStaticBlob(add2, "Hello world 2")
@@ -107,7 +109,7 @@ func (s *MultiSourceDatastoreTestSuite) TestStaticBlobPropagation() {
 	require.EqualValues(t, "Hello world 2", s.fetchBlob(ds, bn2))
 
 	// Blobs should already be in the cache
-	ds.additional = []datastore.DS{}
+	backend.additional = nil
 
 	require.EqualValues(t, "Hello world 1", s.fetchBlob(ds, bn1))
 	require.EqualValues(t, "Hello world 2", s.fetchBlob(ds, bn2))
@@ -116,17 +118,17 @@ func (s *MultiSourceDatastoreTestSuite) TestStaticBlobPropagation() {
 func (s *MultiSourceDatastoreTestSuite) TestNotFoundRecheck() {
 	t := s.T()
 
-	main := coredatastore.InMemory()
-	add := coredatastore.InMemory()
+	main := datastore.NewMemoryStorageBackend()
+	add := datastore.InMemory()
 
-	bn := s.addStaticBlob(coredatastore.InMemory(), "Hello world")
+	bn := s.addStaticBlob(datastore.InMemory(), "Hello world")
 
 	ds := New(
 		main,
 		WithDynamicDataRefreshTime(time.Hour),
 		WithNotFoundRecheckTime(time.Millisecond*10),
 		WithAdditionalDatastores(add),
-	).(*multiSourceDatastore)
+	)
 
 	// Try to fetch the blob while it is not found in the additional datastore,
 	s.ensureNotFound(ds, bn)
@@ -149,15 +151,15 @@ func (s *MultiSourceDatastoreTestSuite) TestNotFoundRecheck() {
 func (s *MultiSourceDatastoreTestSuite) TestDynamicLinkRefresh() {
 	t := s.T()
 
-	main := coredatastore.InMemory()
-	add := coredatastore.InMemory()
+	main := datastore.NewMemoryStorageBackend()
+	add := datastore.InMemory()
 
 	ds := New(
 		main,
 		WithDynamicDataRefreshTime(time.Millisecond*100),
 		WithNotFoundRecheckTime(time.Hour),
 		WithAdditionalDatastores(add),
-	).(*multiSourceDatastore)
+	)
 
 	// Create a new dynamic link
 	dlp, err := dynamiclink.Create(rand.Reader)
@@ -189,7 +191,7 @@ func (s *MultiSourceDatastoreTestSuite) updateLink(
 	t *testing.T,
 	dlp *dynamiclink.Publisher,
 	version uint64,
-	ds datastore.DS,
+	ds *datastore.DS,
 	content string,
 ) *common.BlobKey {
 	pr, key, err := dlp.UpdateLinkData(bytes.NewReader([]byte(content)), version)
@@ -202,7 +204,7 @@ func (s *MultiSourceDatastoreTestSuite) updateLink(
 }
 
 func (s *MultiSourceDatastoreTestSuite) fetchLink(
-	ds datastore.DS,
+	ds *datastore.DS,
 	bn *blob.Name,
 	key *common.BlobKey,
 ) string {
@@ -222,30 +224,31 @@ func (s *MultiSourceDatastoreTestSuite) fetchLink(
 	return string(data)
 }
 
-type testSyncReaderDS struct {
-	datastore.DS
+type testSyncReader struct {
+	datastore.StorageBackend
 	waitChan  chan struct{}
 	openCount atomic.Int32
 }
 
-func (s *testSyncReaderDS) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
+func (s *testSyncReader) OpenReadStream(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	s.openCount.Add(1)
 	<-s.waitChan
-	return s.DS.Open(ctx, name)
+	return s.StorageBackend.OpenReadStream(ctx, name)
 }
 
 func (s *MultiSourceDatastoreTestSuite) TestParallelDownloads() {
 	t := s.T()
 
-	main := coredatastore.InMemory()
-	add := coredatastore.InMemory()
-	addSync := &testSyncReaderDS{DS: add, waitChan: make(chan struct{})}
+	main := datastore.NewMemoryStorageBackend()
+	addBackend := datastore.NewMemoryStorageBackend()
+	add := datastore.New(addBackend)
+	addSync := &testSyncReader{StorageBackend: addBackend, waitChan: make(chan struct{})}
 
 	ds := New(
 		main,
-		WithAdditionalDatastores(addSync),
+		WithAdditionalDatastores(datastore.New(addSync)),
 		WithDynamicDataRefreshTime(time.Hour),
-	).(*multiSourceDatastore)
+	)
 	bn := s.addStaticBlob(add, "Hello world")
 
 	startWg := sync.WaitGroup{}
@@ -286,25 +289,28 @@ func (s *MultiSourceDatastoreTestSuite) TestParallelDownloads() {
 	)
 }
 
-// failingUpdateDS fails the given number of Update calls, then works normally
-type failingUpdateDS struct {
-	datastore.DS
+// failingWrites fails the given number of writes, then works normally
+type failingWrites struct {
+	datastore.StorageBackend
 	failures atomic.Int32
 }
 
-func (f *failingUpdateDS) Update(ctx context.Context, name *blob.Name, r io.Reader) error {
+func (f *failingWrites) OpenWriteStream(
+	ctx context.Context,
+	name *blob.Name,
+) (datastore.WriteCloseCanceller, error) {
 	if f.failures.Add(-1) >= 0 {
-		return coredatastore.ErrUploadInProgress
+		return nil, datastore.ErrUploadInProgress
 	}
-	return f.DS.Update(ctx, name, r)
+	return f.StorageBackend.OpenWriteStream(ctx, name)
 }
 
 func (s *MultiSourceDatastoreTestSuite) TestFailedStoreIsFetchedAgain() {
 	t := s.T()
 
-	main := &failingUpdateDS{DS: coredatastore.InMemory()}
+	main := &failingWrites{StorageBackend: datastore.NewMemoryStorageBackend()}
 	main.failures.Store(1)
-	add := coredatastore.InMemory()
+	add := datastore.InMemory()
 
 	ds := New(
 		main,
@@ -322,13 +328,13 @@ func (s *MultiSourceDatastoreTestSuite) TestFailedStoreIsFetchedAgain() {
 	require.EqualValues(t, "Hello world", s.fetchBlob(ds, bn))
 }
 
-// corruptedDS returns invalid data for every blob
-type corruptedDS struct {
-	datastore.DS
+// corruptedStorage returns invalid data for every blob
+type corruptedStorage struct {
+	datastore.StorageBackend
 	opens atomic.Int32
 }
 
-func (c *corruptedDS) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
+func (c *corruptedStorage) OpenReadStream(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	c.opens.Add(1)
 	return io.NopCloser(strings.NewReader("corrupted")), nil
 }
@@ -336,14 +342,14 @@ func (c *corruptedDS) Open(ctx context.Context, name *blob.Name) (io.ReadCloser,
 func (s *MultiSourceDatastoreTestSuite) TestInvalidDataIsNotFound() {
 	t := s.T()
 
-	corrupted := &corruptedDS{DS: datastore.InMemory()}
+	corrupted := &corruptedStorage{StorageBackend: datastore.NewMemoryStorageBackend()}
 	valid := datastore.InMemory()
 
 	ds := New(
-		datastore.InMemory(),
+		datastore.NewMemoryStorageBackend(),
 		WithDynamicDataRefreshTime(time.Hour),
 		WithNotFoundRecheckTime(time.Hour),
-		WithAdditionalDatastores(corrupted, valid),
+		WithAdditionalDatastores(datastore.New(corrupted), valid),
 	)
 
 	// Invalid data does not prevent fetching the blob from other sources
@@ -356,4 +362,80 @@ func (s *MultiSourceDatastoreTestSuite) TestInvalidDataIsNotFound() {
 		s.ensureNotFound(ds, missing)
 	}
 	require.EqualValues(t, 2, corrupted.opens.Load())
+}
+
+// countingReads counts blobs opened for reading
+type countingReads struct {
+	datastore.StorageBackend
+	opens atomic.Int32
+}
+
+func (c *countingReads) OpenReadStream(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
+	c.opens.Add(1)
+	return c.StorageBackend.OpenReadStream(ctx, name)
+}
+
+// An update of a dynamic link is compared with the version in the main storage only,
+// a newer version from other sources is fetched with the next read
+func (s *MultiSourceDatastoreTestSuite) TestUpdateDoesNotFetch() {
+	t := s.T()
+
+	source := &countingReads{StorageBackend: datastore.NewMemoryStorageBackend()}
+	main := datastore.NewMemoryStorageBackend()
+	ds := New(
+		main,
+		WithDynamicDataRefreshTime(time.Hour),
+		WithNotFoundRecheckTime(time.Hour),
+		WithAdditionalDatastores(datastore.New(source)),
+	)
+
+	dlp, err := dynamiclink.Create(rand.Reader)
+	require.NoError(t, err)
+	bn := dlp.BlobName()
+
+	key := s.updateLink(t, dlp, 3, datastore.New(source), "version 3")
+	source.opens.Store(0)
+
+	s.updateLink(t, dlp, 1, ds, "version 1")
+	s.updateLink(t, dlp, 2, ds, "version 2")
+	require.Zero(t, source.opens.Load())
+	require.Equal(t, "version 2", s.fetchLink(datastore.New(main), bn, key))
+
+	require.Equal(t, "version 3", s.fetchLink(ds, bn, key))
+	require.EqualValues(t, 1, source.opens.Load())
+
+	// An outdated update does not replace the fetched version
+	s.updateLink(t, dlp, 2, ds, "version 2")
+	require.Equal(t, "version 3", s.fetchLink(ds, bn, key))
+}
+
+// Fetching works again no matter how the write finished
+func (s *MultiSourceDatastoreTestSuite) TestFetchAfterFinishedWrite() {
+	for _, tc := range []struct {
+		finish func(w datastore.WriteCloseCanceller)
+		name   string
+	}{
+		{func(w datastore.WriteCloseCanceller) { w.Cancel() }, "cancel"},
+		{func(w datastore.WriteCloseCanceller) { w.Cancel(); w.Cancel(); _ = w.Close() }, "repeated"},
+	} {
+		s.Run(tc.name, func() {
+			add := datastore.InMemory()
+			backend := newBackend(datastore.NewMemoryStorageBackend(), WithAdditionalDatastores(add))
+			ds := datastore.New(backend)
+			bn := s.addStaticBlob(add, "Hello world")
+
+			w, err := backend.OpenWriteStream(s.T().Context(), bn)
+			s.Require().NoError(err)
+			s.ensureNotFound(ds, bn)
+
+			// Rejected write does not affect the one in progress
+			_, err = backend.OpenWriteStream(s.T().Context(), bn)
+			s.Require().ErrorIs(err, datastore.ErrUploadInProgress)
+			s.ensureNotFound(ds, bn)
+
+			tc.finish(w)
+			s.Require().Empty(backend.writes)
+			s.Require().Equal("Hello world", s.fetchBlob(ds, bn))
+		})
+	}
 }

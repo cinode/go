@@ -14,7 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-//nolint:staticcheck // testing multisource with legacy datastore.DS
 package multisource
 
 import (
@@ -23,30 +22,29 @@ import (
 	"testing"
 	"time"
 
-	coredatastore "github.com/cinode/go-core/public/datastore"
-	"github.com/cinode/go/pkg/datastore"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/stretchr/testify/require"
 )
 
 func TestOptions(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	additionalDatastores := []datastore.DS{
-		coredatastore.InMemory(),
-		coredatastore.InMemory(),
-		coredatastore.InMemory(),
+	additionalDatastores := []*datastore.DS{
+		datastore.InMemory(),
+		datastore.InMemory(),
+		datastore.InMemory(),
 	}
 
-	ds := New(
-		coredatastore.InMemory(),
+	m := newBackend(
+		datastore.NewMemoryStorageBackend(),
 		WithDynamicDataRefreshTime(7*time.Second),
 		WithNotFoundRecheckTime(13*time.Second),
 		WithLogger(log),
 		WithAdditionalDatastores(additionalDatastores...),
-	).(*multiSourceDatastore)
+	)
 
-	require.Equal(t, 7*time.Second, ds.dynamicDataRefreshTime)
-	require.Equal(t, 13*time.Second, ds.notFoundRecheckTime)
-	require.Equal(t, log, ds.log)
-	require.Equal(t, additionalDatastores, ds.additional)
+	require.Equal(t, 7*time.Second, m.dynamicDataRefreshTime)
+	require.Equal(t, 13*time.Second, m.notFoundRecheckTime)
+	require.Equal(t, log, m.log)
+	require.Equal(t, additionalDatastores, m.additional)
 }

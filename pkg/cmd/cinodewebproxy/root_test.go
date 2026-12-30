@@ -35,7 +35,6 @@ import (
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/uploader"
-	dsimpl "github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/internal/testutils/testblobs"
 	"github.com/cinode/go/pkg/internal/utilities/cipherfactory"
 	"github.com/cinode/go/pkg/utilities/golang"
@@ -137,8 +136,8 @@ func TestWebProxyHandlerInvalidEntrypoint(t *testing.T) {
 
 	handler := setupCinodeProxy(
 		t.Context(),
-		datastore.InMemory(),
-		[]dsimpl.DS{}, //nolint:staticcheck // setupCinodeProxy takes legacy DS
+		datastore.NewMemoryStorageBackend(),
+		[]*datastore.DS{},
 		cinodefs.EntrypointFromBlobNameAndKey(n, key),
 	)
 
@@ -163,8 +162,8 @@ func TestWebProxyHandlerInvalidEntrypoint(t *testing.T) {
 }
 
 func TestWebProxyHandlerSimplePage(t *testing.T) {
-	ds := datastore.InMemory()
-	be := blenc.FromDatastore(ds)
+	backend := datastore.NewMemoryStorageBackend()
+	be := blenc.FromDatastore(datastore.New(backend))
 
 	ep := func() *cinodefs.Entrypoint {
 		dir := t.TempDir()
@@ -198,7 +197,7 @@ func TestWebProxyHandlerSimplePage(t *testing.T) {
 		return ep
 	}()
 
-	handler := setupCinodeProxy(t.Context(), ds, []dsimpl.DS{}, ep) //nolint:staticcheck // legacy DS
+	handler := setupCinodeProxy(t.Context(), backend, []*datastore.DS{}, ep)
 
 	server := httptest.NewServer(handler)
 	defer server.Close()

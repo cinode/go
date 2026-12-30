@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/httphandler"
@@ -47,18 +48,18 @@ func Execute(ctx context.Context) error {
 }
 
 func executeWithConfig(ctx context.Context, cfg *config) error {
-	mainDS, err := dsimpl.FromLocation(cfg.mainDSLocation)
+	mainDS, err := dsimpl.BackendFromLocation(cfg.mainDSLocation)
 	if err != nil {
 		return fmt.Errorf("could not create main datastore: %w", err)
 	}
 
-	additionalDSs := []dsimpl.DS{} //nolint:staticcheck // FromLocation returns legacy DS
+	additionalDSs := []*datastore.DS{}
 	for _, loc := range cfg.additionalDSLocations {
 		ds, err := dsimpl.FromLocation(loc)
 		if err != nil {
 			return fmt.Errorf("could not create additional datastores: %w", err)
 		}
-		additionalDSs = append(additionalDSs, ds)
+		additionalDSs = append(additionalDSs, dsimpl.ToCore(ds)) //nolint:staticcheck // FromLocation returns legacy DS
 	}
 
 	entrypoint, err := cinodefs.EntrypointFromString(cfg.entrypoint)
@@ -92,8 +93,8 @@ func executeWithConfig(ctx context.Context, cfg *config) error {
 
 func setupCinodeProxy(
 	ctx context.Context,
-	mainDS dsimpl.DS, //nolint:staticcheck // FromLocation returns legacy DS
-	additionalDSs []dsimpl.DS, //nolint:staticcheck // FromLocation returns legacy DS
+	mainDS datastore.StorageBackend,
+	additionalDSs []*datastore.DS,
 	entrypoint *cinodefs.Entrypoint,
 ) http.Handler {
 	fs := golang.Must(cinodefs.New(
