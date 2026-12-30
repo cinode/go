@@ -34,7 +34,7 @@ var (
 
 // WebInterface provides simple web interface for given Datastore
 type webInterface struct {
-	ds  DS
+	ds  *datastore.DS
 	log *slog.Logger
 }
 
@@ -46,7 +46,7 @@ func WebInterfaceOptionLogger(log *slog.Logger) WebInterfaceOption {
 
 // WebInterface returns http handler representing web interface to given
 // Datastore instance
-func WebInterface(ds DS, opts ...WebInterfaceOption) http.Handler {
+func WebInterface(ds *datastore.DS, opts ...WebInterfaceOption) http.Handler {
 	ret := &webInterface{
 		ds: ds,
 	}

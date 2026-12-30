@@ -56,7 +56,7 @@ func WebOptionCustomizeRequest(f func(*http.Request) error) WebConnectorOption {
 // FromWeb returns Datastore implementation that connects to external url
 //
 // The data is validated locally, the server does not have to be trusted.
-func FromWeb(baseURL string, options ...WebConnectorOption) (DS, error) {
+func FromWeb(baseURL string, options ...WebConnectorOption) (*datastore.DS, error) {
 	s, err := newStorageWeb(baseURL, options...)
 	if err != nil {
 		return nil, err

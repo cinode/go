@@ -9,20 +9,28 @@ dynamic blobs, the validating datastore, the in-memory storage, base58 and
 the test vectors) moved to the dependency-free
 [github.com/cinode/go-core](https://github.com/cinode/go-core) module.
 
-Exported identifiers of this module that moved keep working as deprecated
-forwards (types are aliases, variables and errors hold the go-core values,
-so `errors.Is` checks are unaffected). New code should use go-core directly.
+Most exported identifiers of this module that moved keep working as
+deprecated forwards (types are aliases, variables and errors hold the go-core
+values, so `errors.Is` checks are unaffected), exceptions are listed below.
+New code should use go-core directly.
+
+### Breaking changes in datastores
+
+- The `datastore.DS` interface is gone. Everything that creates or uses
+  a datastore works with the `*datastore.DS` struct from go-core, which
+  guarantees that the data is always validated. Custom datastores have to
+  implement `datastore.StorageBackend` from go-core and use `datastore.New`.
+- `multisource.New` takes the storage backend of the main datastore, it can be
+  created with the new `datastore.BackendFromLocation`. Additional
+  datastores are `*datastore.DS`.
 
 ### Breaking changes in test helpers
 
 Code using those helpers outside of this module fails to compile instead of
 silently changing behavior:
 
-- `datastore.TestSuite` is now a deprecated wrapper over
-  `conformance.RunDatastoreTests` from go-core. All tests run from a single
-  `TestConformance` method: the individual `Test...` methods and
-  `SetupTest` are gone, `CreateDS` and `DS` now use `datastore.DS` from
-  go-core.
+- `datastore.TestSuite` is gone, use `conformance.RunDatastoreTests` or
+  `conformance.RunStorageBackendTests` from go-core.
 - `testutils.TestBlobs` and `testutils.DynamicLinkPropagationData` are
   deprecated forwards to `testvectors.DatastoreBlobs` and
   `testvectors.DynamicPropagation` from go-core, their elements are
@@ -52,3 +60,11 @@ silently changing behavior:
 - The message of `ErrUploadInProgress` changed to "another write of the same
   blob is already in progress", it is also visible in web API error
   responses. The error code `UPLOAD_IN_PROGRESS` did not change.
+- `FromWeb` validates uploaded data before sending it, invalid data never
+  reaches the server. Uploads are collected in an encrypted temporary file
+  first. Updating a dynamic link downloads its current version to skip
+  uploads that are not newer. Errors in a downloaded dynamic link may be
+  returned while reading the data instead of when opening it.
+- Multisource: a failure to store a fetched blob is no longer cached, invalid
+  data from an additional datastore is treated as not found there. Blobs are
+  not fetched from additional datastores while they are being written.

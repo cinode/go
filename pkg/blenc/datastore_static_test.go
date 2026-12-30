@@ -61,8 +61,8 @@ func (w *sfwWrapper) Done() (securefifo.Reader, error) {
 }
 
 func TestStaticErrorTruncatedDatastore(t *testing.T) {
-	dsw := dsWrapper{DS: datastore.InMemory()}
-	be := FromDatastore(&dsw)
+	stw := storageWrapper{StorageBackend: datastore.NewMemoryStorageBackend()}
+	be := FromDatastore(datastore.New(&stw))
 
 	bn, key, _, err := be.Create(
 		t.Context(),
@@ -73,24 +73,24 @@ func TestStaticErrorTruncatedDatastore(t *testing.T) {
 
 	t.Run("handle error while opening blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
-		dsw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
+		stw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
 
 		rc, err := be.Open(t.Context(), bn, key)
 		require.ErrorIs(t, err, injectedErr)
 		require.Nil(t, rc)
 
-		dsw.openFn = nil
+		stw.openFn = nil
 	})
 
 	t.Run("handle error while opening blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
-		dsw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
+		stw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
 
 		rc, err := be.Open(t.Context(), bn, key)
 		require.ErrorIs(t, err, injectedErr)
 		require.Nil(t, rc)
 
-		dsw.openFn = nil
+		stw.openFn = nil
 	})
 
 	t.Run("handle failures to create secure fifo", func(t *testing.T) {
@@ -270,8 +270,8 @@ func TestStaticErrorTruncatedDatastore(t *testing.T) {
 	t.Run("fail to store blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
 
-		dsw := dsWrapper{DS: datastore.InMemory()}
-		be := FromDatastore(&dsw)
+		stw := storageWrapper{StorageBackend: datastore.NewMemoryStorageBackend()}
+		be := FromDatastore(datastore.New(&stw))
 
 		secureFifosCreated := 0
 		secureFifosClosed := 0
@@ -291,7 +291,9 @@ func TestStaticErrorTruncatedDatastore(t *testing.T) {
 			}, nil
 		}
 
-		dsw.updateFn = func(ctx context.Context, name *blob.Name, r io.Reader) error { return injectedErr }
+		stw.writeFn = func(ctx context.Context, name *blob.Name) (datastore.WriteCloseCanceller, error) {
+			return nil, injectedErr
+		}
 
 		bn, key, ai, err := be.Create(
 			t.Context(),

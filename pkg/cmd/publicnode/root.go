@@ -78,7 +78,7 @@ func buildHTTPHandler(cfg *config) (http.Handler, error) {
 		if err != nil {
 			return nil, fmt.Errorf("could not create additional datastores: %w", err)
 		}
-		additionalDSs = append(additionalDSs, dsimpl.ToCore(ds)) //nolint:staticcheck // FromLocation returns legacy DS
+		additionalDSs = append(additionalDSs, ds)
 	}
 
 	ds := multisource.New(

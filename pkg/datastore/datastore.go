@@ -24,7 +24,9 @@ import "github.com/cinode/go-core/public/datastore"
 // or by program termination)
 //
 // Deprecated: use github.com/cinode/go-core/public/datastore.InMemory instead.
-func InMemory() DS {
+//
+//go:fix inline
+func InMemory() *datastore.DS {
 	return datastore.InMemory()
 }
 
@@ -32,7 +34,7 @@ func InMemory() DS {
 //
 // Contrary to InRawFileSystem, this datastore is optimized for large datastores
 // and concurrent use.
-func InFileSystem(path string) (DS, error) {
+func InFileSystem(path string) (*datastore.DS, error) {
 	s, err := newStorageFilesystem(path)
 	if err != nil {
 		return nil, err
@@ -46,7 +48,7 @@ func InFileSystem(path string) (DS, error) {
 // This datastore should not be used for highly concurrent or highly modified
 // cases. The main purpose is to dump files to a disk in a form that can
 // be later used in a classic web server and used as a static web source.
-func InRawFileSystem(path string) (DS, error) {
+func InRawFileSystem(path string) (*datastore.DS, error) {
 	s, err := newStorageRawFilesystem(path)
 	if err != nil {
 		return nil, err

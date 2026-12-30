@@ -59,7 +59,7 @@ func executeWithConfig(ctx context.Context, cfg *config) error {
 		if err != nil {
 			return fmt.Errorf("could not create additional datastores: %w", err)
 		}
-		additionalDSs = append(additionalDSs, dsimpl.ToCore(ds)) //nolint:staticcheck // FromLocation returns legacy DS
+		additionalDSs = append(additionalDSs, ds)
 	}
 
 	entrypoint, err := cinodefs.EntrypointFromString(cfg.entrypoint)

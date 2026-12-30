@@ -29,29 +29,32 @@ import (
 
 	"github.com/cinode/go-core/public/blob"
 	"github.com/cinode/go-core/public/blobtypes"
-	coredatastore "github.com/cinode/go-core/public/datastore"
-	"github.com/cinode/go/pkg/datastore"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/stretchr/testify/require"
 )
 
-type dsWrapper struct {
-	datastore.DS
-	openFn   func(ctx context.Context, name *blob.Name) (io.ReadCloser, error)
-	updateFn func(ctx context.Context, name *blob.Name, r io.Reader) error
+// storageWrapper allows injecting failures below the validating datastore
+type storageWrapper struct {
+	datastore.StorageBackend
+	openFn  func(ctx context.Context, name *blob.Name) (io.ReadCloser, error)
+	writeFn func(ctx context.Context, name *blob.Name) (datastore.WriteCloseCanceller, error)
 }
 
-func (w *dsWrapper) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
+func (w *storageWrapper) OpenReadStream(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	if w.openFn != nil {
 		return w.openFn(ctx, name)
 	}
-	return w.DS.Open(ctx, name)
+	return w.StorageBackend.OpenReadStream(ctx, name)
 }
 
-func (w *dsWrapper) Update(ctx context.Context, name *blob.Name, r io.Reader) error {
-	if w.updateFn != nil {
-		return w.updateFn(ctx, name, r)
+func (w *storageWrapper) OpenWriteStream(
+	ctx context.Context,
+	name *blob.Name,
+) (datastore.WriteCloseCanceller, error) {
+	if w.writeFn != nil {
+		return w.writeFn(ctx, name)
 	}
-	return w.DS.Update(ctx, name, r)
+	return w.StorageBackend.OpenWriteStream(ctx, name)
 }
 
 type closeFunc struct {
@@ -62,8 +65,8 @@ type closeFunc struct {
 func (c *closeFunc) Close() error { return c.closeFn() }
 
 func TestDynamicLinkErrors(t *testing.T) {
-	dsw := dsWrapper{DS: coredatastore.InMemory()}
-	be := FromDatastore(&dsw)
+	stw := storageWrapper{StorageBackend: datastore.NewMemoryStorageBackend()}
+	be := FromDatastore(datastore.New(&stw))
 
 	bn, key, _, err := be.Create(
 		t.Context(),
@@ -74,7 +77,7 @@ func TestDynamicLinkErrors(t *testing.T) {
 
 	t.Run("handle error while opening blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
-		dsw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
+		stw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
 
 		rc, err := be.Open(t.Context(), bn, key)
 		require.ErrorIs(t, err, injectedErr)
@@ -89,8 +92,8 @@ func TestDynamicLinkErrors(t *testing.T) {
 			dataLen := 0
 
 			t.Run(fmt.Sprintf("error at byte %d", i), func(t *testing.T) {
-				dsw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
-					origRC, err := dsw.DS.Open(ctx, name)
+				stw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
+					origRC, err := stw.StorageBackend.OpenReadStream(ctx, name)
 					require.NoError(t, err)
 
 					data, err := io.ReadAll(origRC)
@@ -118,7 +121,7 @@ func TestDynamicLinkErrors(t *testing.T) {
 			}
 		}
 
-		dsw.openFn = nil
+		stw.openFn = nil
 	})
 
 	t.Run("fail to create dynamic link key pair", func(t *testing.T) {
@@ -142,7 +145,9 @@ func TestDynamicLinkErrors(t *testing.T) {
 	t.Run("fail to store new dynamic link blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
 
-		dsw.updateFn = func(ctx context.Context, name *blob.Name, r io.Reader) error { return injectedErr }
+		stw.writeFn = func(ctx context.Context, name *blob.Name) (datastore.WriteCloseCanceller, error) {
+			return nil, injectedErr
+		}
 
 		bn, key, ai, err := be.Create(
 			t.Context(),
@@ -154,7 +159,7 @@ func TestDynamicLinkErrors(t *testing.T) {
 		require.Empty(t, key)
 		require.Empty(t, ai)
 
-		dsw.updateFn = nil
+		stw.writeFn = nil
 	})
 
 	t.Run("fail to update new dynamic link blob", func(t *testing.T) {
@@ -167,7 +172,9 @@ func TestDynamicLinkErrors(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		dsw.updateFn = func(ctx context.Context, name *blob.Name, r io.Reader) error { return injectedErr }
+		stw.writeFn = func(ctx context.Context, name *blob.Name) (datastore.WriteCloseCanceller, error) {
+			return nil, injectedErr
+		}
 
 		err = be.Update(
 			t.Context(),
@@ -178,6 +185,6 @@ func TestDynamicLinkErrors(t *testing.T) {
 		)
 		require.ErrorIs(t, err, injectedErr)
 
-		dsw.updateFn = nil
+		stw.writeFn = nil
 	})
 }

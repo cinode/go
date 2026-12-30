@@ -26,14 +26,14 @@ import (
 
 	"github.com/cinode/go-core/public/blob"
 	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/internal/utilities/securefifo"
 )
 
 // FromDatastore creates Blob Encoder using given datastore implementation as
 // the storage layer
-func FromDatastore(ds datastore.DS) BE { //nolint:staticcheck // compatibility layer accepts legacy DS
+func FromDatastore(ds *datastore.DS) BE {
 	return &beDatastore{
 		ds:              ds,
 		rand:            rand.Reader,
@@ -68,7 +68,7 @@ func monotonicVersionSource(now func() time.Time) versionSource {
 type secureFifoGenerator func() (securefifo.Writer, error)
 
 type beDatastore struct {
-	ds              datastore.DS //nolint:staticcheck // compatibility layer accepts legacy DS
+	ds              *datastore.DS
 	rand            io.Reader
 	generateVersion versionSource
 	newSecureFifo   secureFifoGenerator

@@ -23,7 +23,6 @@ import (
 	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go-core/public/datastore/conformance"
 	"github.com/stretchr/testify/require"
-	"github.com/stretchr/testify/suite"
 )
 
 func TestDatastoreConformance(t *testing.T) {
@@ -31,7 +30,7 @@ func TestDatastoreConformance(t *testing.T) {
 		conformance.RunDatastoreTests(t, func(t *testing.T) *datastore.DS {
 			ds, err := InFileSystem(t.TempDir())
 			require.NoError(t, err)
-			return ToCore(ds)
+			return ds
 		})
 	})
 
@@ -39,7 +38,7 @@ func TestDatastoreConformance(t *testing.T) {
 		conformance.RunDatastoreTests(t, func(t *testing.T) *datastore.DS {
 			ds, err := InRawFileSystem(t.TempDir())
 			require.NoError(t, err)
-			return ToCore(ds)
+			return ds
 		})
 	})
 
@@ -50,14 +49,7 @@ func TestDatastoreConformance(t *testing.T) {
 
 			ds, err := FromWeb(server.URL + "/")
 			require.NoError(t, err)
-			return ToCore(ds)
+			return ds
 		})
-	})
-}
-
-// Ensure the deprecated testify-based wrapper still works
-func TestDeprecatedTestSuite(t *testing.T) {
-	suite.Run(t, &TestSuite{
-		CreateDS: func() (DS, error) { return datastore.InMemory(), nil },
 	})
 }

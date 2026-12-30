@@ -23,9 +23,10 @@ This repository depends on that module and keeps:
 * the tools and binaries: `public_node`, `web_proxy` and
   `static_datastore_builder`
 
-The existing public API of this repository (`pkg/common`, `pkg/blobtypes`,
-`pkg/datastore`) stays compatible through type aliases and thin wrappers
-around go-core.
+Every datastore is the `DS` struct from go-core on top of one of the storage
+backends, so the data is always validated in the same way. Other identifiers
+that moved to go-core are still available in `pkg/common`, `pkg/blobtypes`
+and `pkg/datastore` as deprecated forwards.
 
 Cross-check tests make sure the private layer here produces and decrypts
 exactly the data described by the go-core test vectors.

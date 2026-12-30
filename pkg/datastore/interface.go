@@ -16,31 +16,9 @@ limitations under the License.
 
 package datastore
 
-import (
-	"context"
-	"io"
-
-	"github.com/cinode/go-core/public/blob"
-	coredatastore "github.com/cinode/go-core/public/datastore"
-)
+import "github.com/cinode/go-core/public/datastore"
 
 // ErrNotFound will be used when blob with given name was not found in datastore
 //
 // Deprecated: use github.com/cinode/go-core/public/datastore.ErrNotFound instead.
-var ErrNotFound = coredatastore.ErrNotFound
-
-// DS is the legacy datastore interface kept for backwards compatibility.
-// The concrete go-core struct *github.com/cinode/go-core/public/datastore.DS (written
-// coredatastore.DS in this package) satisfies DS directly.
-//
-// Deprecated: use *github.com/cinode/go-core/public/datastore.DS instead.
-type DS interface {
-	Kind() string
-	Address() string
-	Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error)
-	Update(ctx context.Context, name *blob.Name, r io.Reader) error
-	Exists(ctx context.Context, name *blob.Name) (bool, error)
-	Delete(ctx context.Context, name *blob.Name) error
-}
-
-var _ DS = (*coredatastore.DS)(nil)
+var ErrNotFound = datastore.ErrNotFound

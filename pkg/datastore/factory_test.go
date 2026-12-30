@@ -29,7 +29,7 @@ import (
 
 // requireValidatingDatastore ensures the datastore rejects a blob that
 // does not match its name and does not store it
-func requireValidatingDatastore(t *testing.T, ds DS) {
+func requireValidatingDatastore(t *testing.T, ds *datastore.DS) {
 	t.Helper()
 	data := []byte("Hello world")
 	name := staticpublic.NameFromData(data)
@@ -46,13 +46,13 @@ func TestDatastoreAddress(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	for _, d := range []struct {
-		create func(t *testing.T) (DS, error)
+		create func(t *testing.T) (*datastore.DS, error)
 		name   string
 	}{
-		{func(t *testing.T) (DS, error) { return InFileSystem(t.TempDir()) }, "InFileSystem"},
-		{func(t *testing.T) (DS, error) { return InRawFileSystem(t.TempDir()) }, "InRawFileSystem"},
-		{func(t *testing.T) (DS, error) { return datastore.InMemory(), nil }, "InMemory"},
-		{func(t *testing.T) (DS, error) { return FromWeb(server.URL + "/") }, "FromWeb"},
+		{func(t *testing.T) (*datastore.DS, error) { return InFileSystem(t.TempDir()) }, "InFileSystem"},
+		{func(t *testing.T) (*datastore.DS, error) { return InRawFileSystem(t.TempDir()) }, "InRawFileSystem"},
+		{func(t *testing.T) (*datastore.DS, error) { return datastore.InMemory(), nil }, "InMemory"},
+		{func(t *testing.T) (*datastore.DS, error) { return FromWeb(server.URL + "/") }, "FromWeb"},
 	} {
 		t.Run(d.name, func(t *testing.T) {
 			ds, err := d.create(t)

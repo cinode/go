@@ -28,6 +28,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/httphandler"
@@ -169,7 +170,7 @@ func (s *CompileAndReadTestSuite) validateDatasetInDatastore(
 	t *testing.T,
 	dataset []datasetFile,
 	ep *cinodefs.Entrypoint,
-	ds dsimpl.DS, //nolint:staticcheck // InFileSystem returns legacy DS
+	ds *datastore.DS,
 ) {
 	fs, err := cinodefs.New(
 		t.Context(),

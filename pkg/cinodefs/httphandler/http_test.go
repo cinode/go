@@ -29,30 +29,29 @@ import (
 	"testing/iotest"
 
 	"github.com/cinode/go-core/public/blob"
-	coredatastore "github.com/cinode/go-core/public/datastore"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
-	"github.com/cinode/go/pkg/datastore"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
-type mockDatastore struct {
-	datastore.DS
+type mockStorage struct {
+	datastore.StorageBackend
 	openFunc func(ctx context.Context, name *blob.Name) (io.ReadCloser, error)
 }
 
-func (m *mockDatastore) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
+func (m *mockStorage) OpenReadStream(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	if m.openFunc != nil {
 		return m.openFunc(ctx, name)
 	}
-	return m.DS.Open(ctx, name)
+	return m.StorageBackend.OpenReadStream(ctx, name)
 }
 
 type HandlerTestSuite struct {
 	suite.Suite
 
-	ds      mockDatastore
+	ds      mockStorage
 	fs      cinodefs.FS
 	handler *Handler
 	server  *httptest.Server
@@ -66,10 +65,10 @@ func TestHandlerTestSuite(t *testing.T) {
 func (s *HandlerTestSuite) SetupTest() {
 	t := s.T()
 
-	s.ds = mockDatastore{DS: coredatastore.InMemory()}
+	s.ds = mockStorage{StorageBackend: datastore.NewMemoryStorageBackend()}
 	fs, err := cinodefs.New(
 		t.Context(),
-		blenc.FromDatastore(&s.ds),
+		blenc.FromDatastore(datastore.New(&s.ds)),
 		cinodefs.NewRootStaticDirectory(),
 	)
 	require.NoError(t, err)
@@ -230,7 +229,7 @@ func (s *HandlerTestSuite) TestReadErrors() {
 			case bNameDir:
 				return nil, mockErr
 			case bNameFile:
-				return s.ds.DS.Open(ctx, name)
+				return s.ds.StorageBackend.OpenReadStream(ctx, name)
 			default:
 				panic("Unrecognized blob: " + n)
 			}
@@ -247,7 +246,7 @@ func (s *HandlerTestSuite) TestReadErrors() {
 		s.ds.openFunc = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 			switch n := name.String(); n {
 			case bNameDir:
-				return s.ds.DS.Open(ctx, name)
+				return s.ds.StorageBackend.OpenReadStream(ctx, name)
 			case bNameFile:
 				return nil, mockErr
 			default:
@@ -266,7 +265,7 @@ func (s *HandlerTestSuite) TestReadErrors() {
 		s.ds.openFunc = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 			switch n := name.String(); n {
 			case bNameDir:
-				return s.ds.DS.Open(ctx, name)
+				return s.ds.StorageBackend.OpenReadStream(ctx, name)
 			case bNameFile:
 				return io.NopCloser(iotest.ErrReader(mockErr)), nil
 			default:
@@ -285,7 +284,7 @@ func (s *HandlerTestSuite) TestReadErrors() {
 		s.ds.openFunc = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 			switch n := name.String(); n {
 			case bNameDir:
-				return s.ds.DS.Open(ctx, name)
+				return s.ds.StorageBackend.OpenReadStream(ctx, name)
 			case bNameFile:
 				return io.NopCloser(io.MultiReader(
 					strings.NewReader("hello world!"),

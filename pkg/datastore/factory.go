@@ -46,7 +46,7 @@ var (
 //     see FromWeb for more details
 //   - memory:// - creates a local in-process datastore without persistent storage
 //   - <path> - equivalent to file://<path>
-func FromLocation(location string) (DS, error) {
+func FromLocation(location string) (*datastore.DS, error) {
 	s, err := BackendFromLocation(location)
 	if err != nil {
 		return nil, err
