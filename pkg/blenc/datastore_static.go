@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -22,7 +22,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/cinode/go/pkg/blobtypes"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/internal/utilities/cipherfactory"
 	"github.com/cinode/go/pkg/internal/utilities/validatingreader"
@@ -34,7 +35,7 @@ var (
 
 func (be *beDatastore) openStatic(
 	ctx context.Context,
-	name *common.BlobName,
+	name *blob.Name,
 	key *common.BlobKey,
 ) (io.ReadCloser, error) {
 	rc, err := be.ds.Open(ctx, name)
@@ -70,7 +71,7 @@ func (be *beDatastore) createStatic(
 	ctx context.Context,
 	r io.Reader,
 ) (
-	*common.BlobName,
+	*blob.Name,
 	*common.BlobKey,
 	*common.AuthInfo,
 	error,
@@ -127,7 +128,7 @@ func (be *beDatastore) createStatic(
 	defer encReader.Close()
 
 	// Generate blob name from the encrypted data
-	name, err := common.BlobNameFromHashAndType(blobNameHasher.Sum(nil), blobtypes.Static)
+	name, err := blob.NameFromHashAndType(blobNameHasher.Sum(nil), blobtypes.Static)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -143,7 +144,7 @@ func (be *beDatastore) createStatic(
 
 func (be *beDatastore) updateStatic(
 	ctx context.Context,
-	name *common.BlobName,
+	name *blob.Name,
 	authInfo *common.AuthInfo,
 	key *common.BlobKey,
 	r io.Reader,

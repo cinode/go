@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -21,7 +21,7 @@ import (
 
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/protobuf"
-	"github.com/cinode/go/testvectors/testblobs"
+	"github.com/cinode/go/pkg/internal/testutils/testblobs"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 )

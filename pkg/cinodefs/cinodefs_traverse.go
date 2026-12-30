@@ -24,7 +24,7 @@ import (
 type traverseGoalFunc func(
 	ctx context.Context,
 	reachedEntrypoint node,
-	isWriteable bool,
+	isWritable bool,
 ) (
 	replacementEntrypoint node,
 	changeResult dirtyState,

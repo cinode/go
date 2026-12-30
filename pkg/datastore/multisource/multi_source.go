@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -18,14 +18,15 @@ package multisource
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/cinode/go/pkg/blobtypes"
-	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/datastore"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/datastore"
 )
 
 const (
@@ -40,12 +41,20 @@ type multiSourceDatastoreBlobState struct {
 	notFound                 bool
 }
 
-type multiSourceDatastore struct {
+type multiSourceBackend struct {
 	// Logger output
 	log *slog.Logger
 
-	// Main datastore
-	main datastore.DS
+	// Main storage, used directly since the data is validated by the datastore
+	// built on top of this backend
+	main datastore.StorageBackend
+
+	// Datastore on top of the main storage, validates and stores blobs
+	// fetched from additional sources
+	store *datastore.DS
+
+	// Number of writes in progress for blobs being written
+	writes map[string]int
 
 	// Last update time for blobs, either for dynamic content or last result of not found for
 	// static ones
@@ -53,7 +62,7 @@ type multiSourceDatastore struct {
 
 	// Additional sources that will be queried whenever the main source
 	// does not contain the data or contains outdated content
-	additional []datastore.DS
+	additional []*datastore.DS
 
 	// Average time between dynamic content refreshes
 	dynamicDataRefreshTime time.Duration
@@ -65,9 +74,17 @@ type multiSourceDatastore struct {
 	m sync.Mutex
 }
 
-func New(main datastore.DS, options ...Option) datastore.DS {
-	ds := &multiSourceDatastore{
+// New creates a datastore on top of the main storage that fetches missing or outdated blobs
+// from additional datastores.
+func New(main datastore.StorageBackend, options ...Option) *datastore.DS {
+	return datastore.New(newBackend(main, options...))
+}
+
+func newBackend(main datastore.StorageBackend, options ...Option) *multiSourceBackend {
+	m := &multiSourceBackend{
 		main:                   main,
+		store:                  datastore.New(main),
+		writes:                 map[string]int{},
 		blobStates:             map[string]multiSourceDatastoreBlobState{},
 		additional:             nil,
 		dynamicDataRefreshTime: defaultDynamicDataRefreshTime,
@@ -76,41 +93,88 @@ func New(main datastore.DS, options ...Option) datastore.DS {
 	}
 
 	for _, option := range options {
-		option(ds)
+		option(m)
 	}
 
-	return ds
+	return m
 }
 
-var _ datastore.DS = (*multiSourceDatastore)(nil)
+var _ datastore.StorageBackend = (*multiSourceBackend)(nil)
 
-func (m *multiSourceDatastore) Kind() string {
+func (m *multiSourceBackend) Kind() string {
 	return "MultiSource"
 }
 
-func (m *multiSourceDatastore) Address() string {
+func (m *multiSourceBackend) Address() string {
 	return "multi-source://"
 }
 
-func (m *multiSourceDatastore) Open(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+func (m *multiSourceBackend) OpenReadStream(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	m.fetch(ctx, name)
-	return m.main.Open(ctx, name)
+	return m.main.OpenReadStream(ctx, name)
 }
 
-func (m *multiSourceDatastore) Update(ctx context.Context, name *common.BlobName, r io.Reader) error {
-	return m.main.Update(ctx, name, r)
+func (m *multiSourceBackend) OpenWriteStream(
+	ctx context.Context,
+	name *blob.Name,
+) (datastore.WriteCloseCanceller, error) {
+	m.writeStarted(name)
+
+	w, err := m.main.OpenWriteStream(ctx, name)
+	if err != nil {
+		m.writeFinished(name)
+		return nil, err
+	}
+
+	return &writeStream{
+		WriteCloseCanceller: w,
+		finished:            sync.OnceFunc(func() { m.writeFinished(name) }),
+	}, nil
 }
 
-func (m *multiSourceDatastore) Exists(ctx context.Context, name *common.BlobName) (bool, error) {
+// writeStream reports when the write is finished
+type writeStream struct {
+	datastore.WriteCloseCanceller
+	finished func()
+}
+
+func (w *writeStream) Close() error {
+	defer w.finished()
+	return w.WriteCloseCanceller.Close()
+}
+
+func (w *writeStream) Cancel() {
+	defer w.finished()
+	w.WriteCloseCanceller.Cancel()
+}
+
+func (m *multiSourceBackend) writeStarted(name *blob.Name) {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	m.writes[name.String()]++
+}
+
+func (m *multiSourceBackend) writeFinished(name *blob.Name) {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	m.writes[name.String()]--
+	if m.writes[name.String()] == 0 {
+		delete(m.writes, name.String())
+	}
+}
+
+func (m *multiSourceBackend) Exists(ctx context.Context, name *blob.Name) (bool, error) {
 	m.fetch(ctx, name)
 	return m.main.Exists(ctx, name)
 }
 
-func (m *multiSourceDatastore) Delete(ctx context.Context, name *common.BlobName) error {
+func (m *multiSourceBackend) Delete(ctx context.Context, name *blob.Name) error {
 	return m.main.Delete(ctx, name)
 }
 
-func (m *multiSourceDatastore) fetch(ctx context.Context, name *common.BlobName) {
+func (m *multiSourceBackend) fetch(ctx context.Context, name *blob.Name) {
 	// TODO:
 	// if not found locally, go over all additional sources and check if exists,
 	// for dynamic content, perform merge operation if found in more than one,
@@ -118,26 +182,21 @@ func (m *multiSourceDatastore) fetch(ctx context.Context, name *common.BlobName)
 	// also if dynamic content is queried and it was not updated in enough time,
 	// do an update process
 
-	for {
-		waitChan, startDownload := m.determineBlobState(name)
+	waitChan, startDownload := m.determineBlobState(name)
 
-		switch {
-		case startDownload:
-			// Start the download routine
-			m.startBlobDownload(ctx, name, waitChan)
+	switch {
+	case startDownload:
+		// Start the download routine
+		m.startBlobDownload(ctx, name, waitChan)
 
-		case waitChan == nil:
-			// No ned to do anything, blob ready
-			return
-
-		default:
-			// Wait for the current in-progress download
-			<-waitChan
-		}
+	case waitChan != nil:
+		// Wait for the current in-progress download, its result is used
+		// even if it failed, the next request will try again
+		<-waitChan
 	}
 }
 
-func (m *multiSourceDatastore) determineBlobState(name *common.BlobName) (
+func (m *multiSourceBackend) determineBlobState(name *blob.Name) (
 	finishedDownloadingChannel chan struct{},
 	needsDownload bool,
 ) {
@@ -147,6 +206,12 @@ func (m *multiSourceDatastore) determineBlobState(name *common.BlobName) (
 	state, found := m.blobStates[name.String()]
 
 	switch {
+	case m.writes[name.String()] > 0:
+		// The blob is being written. The fetched data could not be stored since the write may hold
+		// the upload lock, also the datastore reads the current content of a dynamic link
+		// during its update.
+		return nil, false
+
 	case !found:
 		// Seen for the first time
 		needsDownload = true
@@ -175,9 +240,9 @@ func (m *multiSourceDatastore) determineBlobState(name *common.BlobName) (
 }
 
 // needsDownload checks if the blob needs to be downloaded based on the state and the current time.
-func (m *multiSourceDatastore) needsDownload(
+func (m *multiSourceBackend) needsDownload(
 	state multiSourceDatastoreBlobState,
-	name *common.BlobName,
+	name *blob.Name,
 	now time.Time,
 ) bool {
 	switch {
@@ -192,9 +257,9 @@ func (m *multiSourceDatastore) needsDownload(
 	}
 }
 
-func (m *multiSourceDatastore) startBlobDownload(
+func (m *multiSourceBackend) startBlobDownload(
 	ctx context.Context,
-	name *common.BlobName,
+	name *blob.Name,
 	waitChan chan struct{},
 ) {
 	m.log.Info("Starting download",
@@ -202,6 +267,7 @@ func (m *multiSourceDatastore) startBlobDownload(
 	)
 
 	wasFound := false
+	storeFailed := false
 
 	for i, ds := range m.additional {
 		r, err := ds.Open(ctx, name)
@@ -218,17 +284,31 @@ func (m *multiSourceDatastore) startBlobDownload(
 			"blob", name.String(),
 			"datastore-num", i+1,
 		)
-		err = m.main.Update(ctx, name, r)
+		err = m.store.Update(ctx, name, r)
 		r.Close()
+		if errors.Is(err, blobtypes.ErrValidationFailed) {
+			// The source is at fault, treat the blob as not found there. Contrary to
+			// a failed store this is cached, otherwise each request would download
+			// the invalid data again.
+			m.log.Warn("Ignoring invalid blob data from additional datastore",
+				"blob", name.String(),
+				"datastore", ds.Address(),
+				"datastore-num", i+1,
+				"err", err,
+			)
+			continue
+		}
 		if err != nil {
 			m.log.Error("Failed to store blob in local datastore",
 				slog.Any("err", err),
 				slog.String("blob", name.String()),
 			)
+			storeFailed = true
+			continue
 		}
 		wasFound = true
 	}
-	if !wasFound {
+	if !wasFound && !storeFailed {
 		m.log.Warn("Did not find blob in any datastore",
 			"blob", name.String(),
 		)
@@ -237,6 +317,13 @@ func (m *multiSourceDatastore) startBlobDownload(
 
 	m.m.Lock()
 	defer m.m.Unlock()
+
+	if storeFailed && !wasFound {
+		// Do not cache a failure as a success, the next request will
+		// try to fetch the blob again
+		delete(m.blobStates, name.String())
+		return
+	}
 
 	m.blobStates[name.String()] = multiSourceDatastoreBlobState{
 		lastUpdateTime: time.Now(),

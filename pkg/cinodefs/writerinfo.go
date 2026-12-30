@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,10 +20,11 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/shared/base58"
 	"github.com/cinode/go/pkg/cinodefs/protobuf"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/utilities/golang"
-	"github.com/jbenet/go-base58"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -49,8 +50,8 @@ func WriterInfoFromString(s string) (*WriterInfo, error) {
 		return nil, fmt.Errorf("%w: empty string", ErrInvalidWriterInfoData)
 	}
 
-	b := base58.Decode(s)
-	if len(b) == 0 {
+	b, err := base58.Decode(s)
+	if err != nil {
 		return nil, fmt.Errorf("%w: not a base58 string", ErrInvalidWriterInfoData)
 	}
 
@@ -69,7 +70,7 @@ func WriterInfoFromBytes(b []byte) (*WriterInfo, error) {
 }
 
 func writerInfoFromBlobNameKeyAndAuthInfo(
-	bn *common.BlobName,
+	bn *blob.Name,
 	key *common.BlobKey,
 	authInfo *common.AuthInfo,
 ) *WriterInfo {

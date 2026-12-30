@@ -28,10 +28,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/httphandler"
-	"github.com/cinode/go/pkg/datastore"
+	dsimpl "github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/utilities/golang"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
@@ -159,7 +160,7 @@ func (s *CompileAndReadTestSuite) validateDataset(
 ) {
 	t := s.T()
 
-	ds, err := datastore.InFileSystem(datastoreDir)
+	ds, err := dsimpl.InFileSystem(datastoreDir)
 	require.NoError(t, err)
 
 	s.validateDatasetInDatastore(t, dataset, ep, ds)
@@ -169,7 +170,7 @@ func (s *CompileAndReadTestSuite) validateDatasetInDatastore(
 	t *testing.T,
 	dataset []datasetFile,
 	ep *cinodefs.Entrypoint,
-	ds datastore.DS,
+	ds *datastore.DS,
 ) {
 	fs, err := cinodefs.New(
 		t.Context(),
@@ -283,7 +284,7 @@ func (s *CompileAndReadTestSuite) TestCompileAndRead() {
 		)
 		s.validateDataset(s.initialTestDataset, ep, dir)
 
-		ds, err := datastore.InFileSystem(dir)
+		ds, err := dsimpl.InFileSystem(dir)
 		require.NoError(t, err)
 
 		fs, err := cinodefs.New(
@@ -313,7 +314,7 @@ func (s *CompileAndReadTestSuite) TestBackwardsCompatibilityForRawFileSystem() {
 
 	_, ep := s.uploadDatasetToDatastore(t, s.initialTestDataset, dir, "--raw-filesystem")
 
-	dsRaw, err := datastore.InRawFileSystem(dir)
+	dsRaw, err := dsimpl.InRawFileSystem(dir)
 	require.NoError(t, err)
 	s.validateDatasetInDatastore(t, s.initialTestDataset, ep, dsRaw)
 }

@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -27,7 +27,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cinode/go/pkg/common"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/datastore/testutils"
 	"github.com/stretchr/testify/require"
 )
@@ -37,7 +38,7 @@ func testServer(t *testing.T) string {
 
 	// Test web interface and web connector
 	server := httptest.NewServer(WebInterface(
-		InMemory(),
+		datastore.InMemory(),
 		WebInterfaceOptionLogger(log),
 	))
 	t.Cleanup(func() { server.Close() })
@@ -187,12 +188,11 @@ func TestWebInterfaceDeleteQueryString(t *testing.T) {
 	)
 }
 
-func TestWebIntefaceExistsFailure(t *testing.T) {
-	server := httptest.NewServer(WebInterface(&datastore{
-		s: &mockStore{
-			fExists: func(ctx context.Context, name *common.BlobName) (bool, error) { return false, errors.New("fail") },
-		},
-	}))
+func TestWebInterfaceExistsFailure(t *testing.T) {
+	server := httptest.NewServer(WebInterface(datastore.New(&existsFailStore{
+		StorageBackend: newTestMemoryStorage(),
+		err:            errors.New("fail"),
+	})))
 	defer server.Close()
 
 	testHTTPResponseOwnServer(
@@ -244,4 +244,17 @@ func TestWebInterfaceMultipartNoDataSave(t *testing.T) {
 		writer.FormDataContentType(),
 		http.StatusBadRequest,
 	)
+}
+
+type existsFailStore struct {
+	datastore.StorageBackend
+	err error
+}
+
+func (s *existsFailStore) Exists(ctx context.Context, name *blob.Name) (bool, error) {
+	return false, s.err
+}
+
+func newTestMemoryStorage() datastore.StorageBackend {
+	return datastore.NewMemoryStorageBackend()
 }

@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -21,16 +21,16 @@ import (
 	"crypto/sha256"
 	"io"
 
-	"github.com/cinode/go/pkg/blobtypes"
-	"github.com/cinode/go/pkg/common"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
 	"github.com/cinode/go/pkg/utilities/golang"
 )
 
 var (
-	EmptyBlobNameStatic      = golang.Must(common.BlobNameFromHashAndType(sha256.New().Sum(nil), blobtypes.Static))
-	EmptyBlobNameDynamicLink = golang.Must(common.BlobNameFromHashAndType(sha256.New().Sum(nil), blobtypes.DynamicLink))
+	EmptyBlobNameStatic      = golang.Must(blob.NameFromHashAndType(sha256.New().Sum(nil), blobtypes.Static))
+	EmptyBlobNameDynamicLink = golang.Must(blob.NameFromHashAndType(sha256.New().Sum(nil), blobtypes.Dynamic))
 
-	EmptyBlobNamesOfAllTypes = []*common.BlobName{
+	EmptyBlobNamesOfAllTypes = []*blob.Name{
 		EmptyBlobNameStatic,
 		EmptyBlobNameDynamicLink,
 	}

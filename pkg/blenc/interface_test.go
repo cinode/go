@@ -24,9 +24,10 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/cinode/go/pkg/blobtypes"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/internal/blobtypes/dynamiclink"
 	"github.com/cinode/go/pkg/internal/utilities/cipherfactory"
 	"github.com/stretchr/testify/require"
@@ -151,11 +152,11 @@ func (s *BlencTestSuite) TestDynamicLinkSuccessPath() {
 
 	bn, key, ai, err := s.be.Create(
 		t.Context(),
-		blobtypes.DynamicLink,
+		blobtypes.Dynamic,
 		bytes.NewReader(data),
 	)
 	require.NoError(t, err)
-	require.Equal(t, blobtypes.DynamicLink, bn.Type())
+	require.Equal(t, blobtypes.Dynamic, bn.Type())
 	require.Len(t, bn.Hash(), sha256.Size)
 	require.NotNil(t, ai)
 
@@ -193,7 +194,7 @@ func (s *BlencTestSuite) TestDynamicLinkSuccessPath() {
 
 		bn2, key2, ai2, err := s.be.Create(
 			t.Context(),
-			blobtypes.DynamicLink,
+			blobtypes.Dynamic,
 			bytes.NewReader(data2),
 		)
 		require.NoError(t, err)
@@ -290,7 +291,7 @@ func (s *BlencTestSuite) TestDynamicLinkSuccessPath() {
 
 		bn, key, ai, err := s.be.Create(
 			t.Context(),
-			blobtypes.DynamicLink,
+			blobtypes.Dynamic,
 			iotest.ErrReader(injectedErr),
 		)
 		require.ErrorIs(t, err, injectedErr)
@@ -303,7 +304,7 @@ func (s *BlencTestSuite) TestDynamicLinkSuccessPath() {
 func (s *BlencTestSuite) TestInvalidBlobTypes() {
 	t := s.T()
 
-	invalidBlobName, err := common.BlobNameFromHashAndType(sha256.New().Sum(nil), blobtypes.Invalid)
+	invalidBlobName, err := blob.NameFromHashAndType(sha256.New().Sum(nil), blobtypes.Invalid)
 	require.NoError(t, err)
 
 	t.Run("must fail to create blob of invalid type", func(t *testing.T) {

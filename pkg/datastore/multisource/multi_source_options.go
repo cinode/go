@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,31 +20,31 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/cinode/go/pkg/datastore"
+	"github.com/cinode/go-core/public/datastore"
 )
 
-type Option func(*multiSourceDatastore)
+type Option func(*multiSourceBackend)
 
 func WithDynamicDataRefreshTime(refreshTime time.Duration) Option {
-	return func(m *multiSourceDatastore) {
+	return func(m *multiSourceBackend) {
 		m.dynamicDataRefreshTime = refreshTime
 	}
 }
 
 func WithLogger(log *slog.Logger) Option {
-	return func(m *multiSourceDatastore) {
+	return func(m *multiSourceBackend) {
 		m.log = log
 	}
 }
 
-func WithAdditionalDatastores(additional ...datastore.DS) Option {
-	return func(m *multiSourceDatastore) {
+func WithAdditionalDatastores(additional ...*datastore.DS) Option {
+	return func(m *multiSourceBackend) {
 		m.additional = append(m.additional, additional...)
 	}
 }
 
 func WithNotFoundRecheckTime(notFoundRecheckTime time.Duration) Option {
-	return func(m *multiSourceDatastore) {
+	return func(m *multiSourceBackend) {
 		m.notFoundRecheckTime = notFoundRecheckTime
 	}
 }

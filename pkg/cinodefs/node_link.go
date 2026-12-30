@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -80,7 +80,7 @@ func (c *nodeLink) traverse(
 	// Note: we don't stop here even if we've reached the end of
 	// traverse path, delegate traversal to target node instead
 
-	// crossing link border, whether sub-graph is writeable is determined
+	// crossing link border, whether sub-graph is writable is determined
 	// by availability of corresponding writer info
 	_, hasAuthInfo := gc.authInfos[c.ep.bn.String()]
 

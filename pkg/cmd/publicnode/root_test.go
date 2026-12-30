@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cinode/go/pkg/internal/testutils/testblobs"
 	"github.com/cinode/go/pkg/utilities/golang"
-	"github.com/cinode/go/testvectors/testblobs"
 	"github.com/stretchr/testify/require"
 )
 

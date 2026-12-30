@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -29,10 +29,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/httphandler"
-	"github.com/cinode/go/pkg/datastore"
+	dsimpl "github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/datastore/multisource"
 	"github.com/cinode/go/pkg/utilities/golang"
 	"github.com/cinode/go/pkg/utilities/httpserver"
@@ -47,14 +48,14 @@ func Execute(ctx context.Context) error {
 }
 
 func executeWithConfig(ctx context.Context, cfg *config) error {
-	mainDS, err := datastore.FromLocation(cfg.mainDSLocation)
+	mainDS, err := dsimpl.BackendFromLocation(cfg.mainDSLocation)
 	if err != nil {
 		return fmt.Errorf("could not create main datastore: %w", err)
 	}
 
-	additionalDSs := []datastore.DS{}
+	additionalDSs := []*datastore.DS{}
 	for _, loc := range cfg.additionalDSLocations {
-		ds, err := datastore.FromLocation(loc)
+		ds, err := dsimpl.FromLocation(loc)
 		if err != nil {
 			return fmt.Errorf("could not create additional datastores: %w", err)
 		}
@@ -92,8 +93,8 @@ func executeWithConfig(ctx context.Context, cfg *config) error {
 
 func setupCinodeProxy(
 	ctx context.Context,
-	mainDS datastore.DS,
-	additionalDSs []datastore.DS,
+	mainDS datastore.StorageBackend,
+	additionalDSs []*datastore.DS,
 	entrypoint *cinodefs.Entrypoint,
 ) http.Handler {
 	fs := golang.Must(cinodefs.New(

@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/cinode/go-core/public/blob"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs/protobuf"
 	"github.com/cinode/go/pkg/common"
@@ -104,7 +105,7 @@ func (c *graphContext) readProtobufMessage(
 
 func (c *graphContext) createProtobufMessage(
 	ctx context.Context,
-	blobType common.BlobType,
+	blobType blob.Type,
 	msg proto.Message,
 ) (
 	*Entrypoint,

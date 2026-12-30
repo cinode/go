@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -17,27 +17,33 @@ limitations under the License.
 package blobtypes
 
 import (
-	"fmt"
-
-	"github.com/cinode/go/pkg/common"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
 )
 
-var (
-	Invalid     = common.NewBlobType(0x00)
-	Static      = common.NewBlobType(0x01)
-	DynamicLink = common.NewBlobType(0x02)
-)
+// Invalid is the blob type of invalid blobs
+//
+// Deprecated: use github.com/cinode/go-core/public/blobtypes.Invalid instead.
+var Invalid = blobtypes.Invalid
 
-var All = map[string]common.BlobType{
-	"Static":      Static,
-	"DynamicLink": DynamicLink,
-}
+// Static is the blob type of static blobs
+//
+// Deprecated: use github.com/cinode/go-core/public/blobtypes.Static instead.
+var Static = blobtypes.Static
 
-func ToName(t common.BlobType) string {
-	for name, tp := range All {
-		if tp == t {
-			return name
-		}
-	}
-	return fmt.Sprintf("Invalid(%d)", t.IDByte())
-}
+// DynamicLink is the blob type of dynamic links
+//
+// Deprecated: use github.com/cinode/go-core/public/blobtypes.Dynamic instead.
+var DynamicLink = blobtypes.Dynamic
+
+// All is the list of all known blob types
+//
+// Deprecated: use github.com/cinode/go-core/public/blobtypes.All instead.
+var All = blobtypes.All
+
+// ToName returns a human-readable name of the blob type
+//
+// Deprecated: use github.com/cinode/go-core/public/blobtypes.ToName instead.
+//
+//go:fix inline
+func ToName(t blob.Type) string { return blobtypes.ToName(t) }

@@ -29,11 +29,12 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/protobuf"
 	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/internal/blobtypes/dynamiclink"
 	"github.com/cinode/go/pkg/utilities/golang"
 	"github.com/stretchr/testify/require"
@@ -84,18 +85,18 @@ type testBEWrapper struct {
 	blenc.BE
 
 	createFunc func(
-		ctx context.Context, blobType common.BlobType, r io.Reader,
-	) (*common.BlobName, *common.BlobKey, *common.AuthInfo, error)
+		ctx context.Context, blobType blob.Type, r io.Reader,
+	) (*blob.Name, *common.BlobKey, *common.AuthInfo, error)
 
 	updateFunc func(
-		ctx context.Context, name *common.BlobName, ai *common.AuthInfo,
+		ctx context.Context, name *blob.Name, ai *common.AuthInfo,
 		key *common.BlobKey, r io.Reader,
 	) error
 }
 
 func (w *testBEWrapper) Create(
-	ctx context.Context, blobType common.BlobType, r io.Reader,
-) (*common.BlobName, *common.BlobKey, *common.AuthInfo, error) {
+	ctx context.Context, blobType blob.Type, r io.Reader,
+) (*blob.Name, *common.BlobKey, *common.AuthInfo, error) {
 	if w.createFunc != nil {
 		return w.createFunc(ctx, blobType, r)
 	}
@@ -103,7 +104,7 @@ func (w *testBEWrapper) Create(
 }
 
 func (w *testBEWrapper) Update(
-	ctx context.Context, name *common.BlobName, ai *common.AuthInfo,
+	ctx context.Context, name *blob.Name, ai *common.AuthInfo,
 	key *common.BlobKey, r io.Reader,
 ) error {
 	if w.updateFunc != nil {
@@ -121,7 +122,7 @@ type testFileEntry struct {
 type CinodeFSMultiFileTestSuite struct {
 	suite.Suite
 	be               testBEWrapper
-	ds               datastore.DS
+	ds               *datastore.DS
 	fs               cinodefs.FS
 	randSource       io.Reader
 	timeFunc         func() time.Time
@@ -421,7 +422,7 @@ func (c *CinodeFSMultiFileTestSuite) TestSettingEntry() {
 		require.Equal(t, ep1.String(), ep3.String())
 	})
 
-	t.Run("test crete file entrypoint", func(t *testing.T) {
+	t.Run("test create file entrypoint", func(t *testing.T) {
 		ep, err := c.fs.CreateFileEntrypoint(t.Context(), strings.NewReader("new file"))
 		require.NoError(t, err)
 		require.NotNil(t, ep)
@@ -674,7 +675,7 @@ func (c *CinodeFSMultiFileTestSuite) TestMalformedDirectory() {
 					{Name: "entry", Ep: &brokenEP},
 				},
 			})),
-			err: common.ErrInvalidBlobName,
+			err: blob.ErrInvalidBlobName,
 		},
 	} {
 		t.Run(d.n, func(t *testing.T) {
@@ -734,14 +735,14 @@ func (c *CinodeFSMultiFileTestSuite) TestMalformedLink() {
 		{
 			n:   "missing target blob name",
 			d:   golang.Must(proto.Marshal(&brokenEP)),
-			err: common.ErrInvalidBlobName,
+			err: blob.ErrInvalidBlobName,
 		},
 	} {
 		t.Run(d.n, func(t *testing.T) {
 			var linkWIParsed protobuf.WriterInfo
 			err = proto.Unmarshal(linkWI.Bytes(), &linkWIParsed)
 			require.NoError(t, err)
-			linkBlobName := golang.Must(common.BlobNameFromBytes(linkWIParsed.BlobName))
+			linkBlobName := golang.Must(blob.NameFromBytes(linkWIParsed.BlobName))
 			linkAuthInfo := common.AuthInfoFromBytes(linkWIParsed.AuthInfo)
 			linkKey := common.BlobKeyFromBytes(linkWIParsed.Key)
 
@@ -823,8 +824,8 @@ func (c *CinodeFSMultiFileTestSuite) TestBlobWriteErrorWhenCreatingFile() {
 	t := c.T()
 
 	injectedErr := errors.New("entry file create error")
-	c.be.createFunc = func(ctx context.Context, blobType common.BlobType, r io.Reader,
-	) (*common.BlobName, *common.BlobKey, *common.AuthInfo, error) {
+	c.be.createFunc = func(ctx context.Context, blobType blob.Type, r io.Reader,
+	) (*blob.Name, *common.BlobKey, *common.AuthInfo, error) {
 		return nil, nil, nil, injectedErr
 	}
 
@@ -839,8 +840,8 @@ func (c *CinodeFSMultiFileTestSuite) TestBlobWriteErrorWhenFlushing() {
 	require.NoError(t, err)
 
 	injectedErr := errors.New("flush error")
-	c.be.createFunc = func(ctx context.Context, blobType common.BlobType, r io.Reader,
-	) (*common.BlobName, *common.BlobKey, *common.AuthInfo, error) {
+	c.be.createFunc = func(ctx context.Context, blobType blob.Type, r io.Reader,
+	) (*blob.Name, *common.BlobKey, *common.AuthInfo, error) {
 		return nil, nil, nil, injectedErr
 	}
 
@@ -868,7 +869,7 @@ func (c *CinodeFSMultiFileTestSuite) TestBlobWriteWhenCreatingLink() {
 	injectedErr := errors.New("link creation error")
 	c.be.updateFunc = func(
 		ctx context.Context,
-		name *common.BlobName,
+		name *blob.Name,
 		ai *common.AuthInfo,
 		key *common.BlobKey,
 		r io.Reader,

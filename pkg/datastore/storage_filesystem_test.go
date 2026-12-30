@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/datastore/testutils"
 	"github.com/stretchr/testify/require"
 )
@@ -49,7 +50,7 @@ func protect(t *testing.T, fName string) func() {
 
 func TestFilesystemKind(t *testing.T) {
 	fs := temporaryFS(t)
-	require.Equal(t, "FileSystem", fs.kind())
+	require.Equal(t, "FileSystem", fs.Kind())
 }
 
 func TestFilesystemSaveFailureDir(t *testing.T) {
@@ -61,7 +62,7 @@ func TestFilesystemSaveFailureDir(t *testing.T) {
 	fName = filepath.Dir(fName)
 	touchFile(t, fName)
 
-	w, err := fs.openWriteStream(t.Context(), testutils.EmptyBlobNameStatic)
+	w, err := fs.OpenWriteStream(t.Context(), testutils.EmptyBlobNameStatic)
 	require.IsType(t, &os.PathError{}, err)
 	require.Nil(t, w)
 }
@@ -78,7 +79,7 @@ func TestFilesystemSaveFailureTempFile(t *testing.T) {
 	require.NoError(t, err)
 	defer protect(t, dirPath)()
 
-	w, err := fs.openWriteStream(t.Context(), testutils.EmptyBlobNameStatic)
+	w, err := fs.OpenWriteStream(t.Context(), testutils.EmptyBlobNameStatic)
 	require.IsType(t, &os.PathError{}, err)
 	require.Nil(t, w)
 }
@@ -90,7 +91,7 @@ func TestFilesystemRenameFailure(t *testing.T) {
 	fName := fs.getFileName(testutils.EmptyBlobNameStatic, fsSuffixCurrent)
 	os.MkdirAll(fName, 0o777)
 
-	w, err := fs.openWriteStream(t.Context(), testutils.EmptyBlobNameStatic)
+	w, err := fs.OpenWriteStream(t.Context(), testutils.EmptyBlobNameStatic)
 	require.NoError(t, err)
 
 	err = w.Close()
@@ -105,15 +106,15 @@ func TestFilesystemDeleteFailure(t *testing.T) {
 	os.MkdirAll(fName, 0o777)
 	touchFile(t, fName+"/keep.me")
 
-	err := fs.delete(t.Context(), testutils.EmptyBlobNameStatic)
+	err := fs.Delete(t.Context(), testutils.EmptyBlobNameStatic)
 	require.IsType(t, &os.PathError{}, err)
 }
 
 func TestFilesystemDeleteNotFound(t *testing.T) {
 	fs := temporaryFS(t)
 
-	err := fs.delete(t.Context(), testutils.EmptyBlobNameStatic)
-	require.ErrorIs(t, err, ErrNotFound)
+	err := fs.Delete(t.Context(), testutils.EmptyBlobNameStatic)
+	require.ErrorIs(t, err, datastore.ErrNotFound)
 }
 
 func TestFilesystemExistsFailure(t *testing.T) {
@@ -122,6 +123,6 @@ func TestFilesystemExistsFailure(t *testing.T) {
 	// Null byte is not allowed in paths on any system
 	fs.path += "\x00"
 
-	_, err := fs.exists(t.Context(), testutils.EmptyBlobNameStatic)
+	_, err := fs.Exists(t.Context(), testutils.EmptyBlobNameStatic)
 	require.IsType(t, &os.PathError{}, err)
 }

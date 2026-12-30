@@ -99,7 +99,6 @@ linters:
           - govet
         text: 'shadow: declaration of "(err|ctx)" shadows declaration at'
     paths:
-      - testvectors
       - scripts
       - third_party$
       - builtin$
@@ -111,7 +110,6 @@ formatters:
   exclusions:
     generated: lax
     paths:
-      - testvectors
       - scripts
       - third_party$
       - builtin$

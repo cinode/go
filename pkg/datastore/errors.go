@@ -1,5 +1,5 @@
 /*
-Copyright © 2022 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -16,8 +16,10 @@ limitations under the License.
 
 package datastore
 
-import "errors"
+import "github.com/cinode/go-core/public/datastore"
 
-var (
-	ErrUploadInProgress = errors.New("another upload is already in progress")
-)
+// ErrUploadInProgress will be used when another write of the same blob
+// is already in progress
+//
+// Deprecated: use github.com/cinode/go-core/public/datastore.ErrUploadInProgress instead.
+var ErrUploadInProgress = datastore.ErrUploadInProgress

@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,11 +20,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/cinode/go/pkg/blobtypes"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/shared/base58"
 	"github.com/cinode/go/pkg/cinodefs/protobuf"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/utilities/golang"
-	"github.com/jbenet/go-base58"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -39,7 +40,7 @@ var (
 )
 
 type Entrypoint struct {
-	bn *common.BlobName
+	bn *blob.Name
 	ep protobuf.Entrypoint
 }
 
@@ -48,8 +49,8 @@ func EntrypointFromString(s string) (*Entrypoint, error) {
 		return nil, fmt.Errorf("%w: empty string", ErrInvalidEntrypointData)
 	}
 
-	b := base58.Decode(s)
-	if len(b) == 0 {
+	b, err := base58.Decode(s)
+	if err != nil {
 		return nil, fmt.Errorf("%w: not a base58 string", ErrInvalidEntrypointData)
 	}
 
@@ -88,7 +89,7 @@ func entrypointFromProtobuf(data *protobuf.Entrypoint) (*Entrypoint, error) {
 
 func expandEntrypointProto(ep *Entrypoint) error {
 	// Extract blob name from entrypoint
-	bn, err := common.BlobNameFromBytes(ep.ep.BlobName)
+	bn, err := blob.NameFromBytes(ep.ep.BlobName)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidEntrypointData, err)
 	}
@@ -102,11 +103,11 @@ func expandEntrypointProto(ep *Entrypoint) error {
 	return nil
 }
 
-func EntrypointFromBlobNameAndKey(bn *common.BlobName, key *common.BlobKey) *Entrypoint {
+func EntrypointFromBlobNameAndKey(bn *blob.Name, key *common.BlobKey) *Entrypoint {
 	return setEntrypointBlobNameAndKey(bn, key, &Entrypoint{})
 }
 
-func setEntrypointBlobNameAndKey(bn *common.BlobName, key *common.BlobKey, ep *Entrypoint) *Entrypoint {
+func setEntrypointBlobNameAndKey(bn *blob.Name, key *common.BlobKey, ep *Entrypoint) *Entrypoint {
 	ep.bn = bn
 	ep.ep.BlobName = bn.Bytes()
 	ep.ep.KeyInfo = &protobuf.KeyInfo{Key: key.Bytes()}
@@ -121,12 +122,12 @@ func (e *Entrypoint) Bytes() []byte {
 	return golang.Must(proto.Marshal(&e.ep))
 }
 
-func (e *Entrypoint) BlobName() *common.BlobName {
+func (e *Entrypoint) BlobName() *blob.Name {
 	return e.bn
 }
 
 func (e *Entrypoint) IsLink() bool {
-	return e.bn.Type() == blobtypes.DynamicLink
+	return e.bn.Type() == blobtypes.Dynamic
 }
 
 func (e *Entrypoint) IsDir() bool {

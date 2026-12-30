@@ -23,9 +23,11 @@ import (
 	"errors"
 	"io"
 
-	"github.com/cinode/go/pkg/blobtypes"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/blobtypes/dynamicpublic"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/internal/utilities/cipherfactory"
+	"github.com/cinode/go/pkg/utilities/golang"
 )
 
 var (
@@ -34,7 +36,7 @@ var (
 
 type Publisher struct {
 	privKey ed25519.PrivateKey
-	Public
+	dynamicpublic.Public
 }
 
 func nonceFromRand(randSource io.Reader) (uint64, error) {
@@ -47,7 +49,7 @@ func nonceFromRand(randSource io.Reader) (uint64, error) {
 }
 
 func Create(randSource io.Reader) (*Publisher, error) {
-	pubKey, privKey, err := ed25519.GenerateKey(randSource)
+	_, privKey, err := ed25519.GenerateKey(randSource)
 	if err != nil {
 		return nil, err
 	}
@@ -57,11 +59,15 @@ func Create(randSource io.Reader) (*Publisher, error) {
 		return nil, err
 	}
 
+	return newPublisher(privKey, nonce), nil
+}
+
+func newPublisher(privKey ed25519.PrivateKey, nonce uint64) *Publisher {
 	return &Publisher{
-		publicKey: pubKey,
-		nonce:     nonce,
-		privKey:   privKey,
-	}, nil
+		privKey: privKey,
+		// Can not fail - public key of a valid private key always has a valid size
+		Public: golang.Must(dynamicpublic.NewPublic(privKey.Public().(ed25519.PublicKey), nonce)),
+	}
 }
 
 func FromAuthInfo(authInfo *common.AuthInfo) (*Publisher, error) {
@@ -71,14 +77,9 @@ func FromAuthInfo(authInfo *common.AuthInfo) (*Publisher, error) {
 	}
 
 	privKey := ed25519.NewKeyFromSeed(authInfoBytes[1 : 1+ed25519.SeedSize])
-	pubKey := privKey.Public().(ed25519.PublicKey)
 	nonce := binary.BigEndian.Uint64(authInfoBytes[1+ed25519.SeedSize:])
 
-	return &Publisher{
-		publicKey: pubKey,
-		nonce:     nonce,
-		privKey:   privKey,
-	}, nil
+	return newPublisher(privKey, nonce), nil
 }
 
 func ReNonce(p *Publisher, randSource io.Reader) (*Publisher, error) {
@@ -87,30 +88,21 @@ func ReNonce(p *Publisher, randSource io.Reader) (*Publisher, error) {
 		return nil, err
 	}
 
-	return &Publisher{
-		publicKey: p.publicKey,
-		nonce:     nonce,
-		privKey:   p.privKey,
-	}, nil
+	return newPublisher(p.privKey, nonce), nil
 }
 
 func (dl *Publisher) AuthInfo() *common.AuthInfo {
 	var ret [1 + ed25519.SeedSize + 8]byte
 	ret[0] = reservedByteValue
 	copy(ret[1:], dl.privKey.Seed())
-	binary.BigEndian.PutUint64(ret[1+ed25519.SeedSize:], dl.nonce)
+	binary.BigEndian.PutUint64(ret[1+ed25519.SeedSize:], dl.Nonce())
 	return common.AuthInfoFromBytes(ret[:])
 }
 
 func (dl *Publisher) calculateEncryptionKey() (key *common.BlobKey, signature []byte) {
-	dataSeed := append(
-		[]byte{signatureForEncryptionKeyGeneration},
-		dl.BlobName().Bytes()...,
-	)
+	signature = ed25519.Sign(dl.privKey, keyValidationSeed(dl.BlobName()))
 
-	signature = ed25519.Sign(dl.privKey, dataSeed)
-
-	keyGenerator := cipherfactory.NewKeyGenerator(blobtypes.DynamicLink)
+	keyGenerator := cipherfactory.NewKeyGenerator(blobtypes.Dynamic)
 	_, _ = keyGenerator.Write(signature)
 	key = keyGenerator.Generate()
 
@@ -123,7 +115,7 @@ func (dl *Publisher) EncryptionKey() *common.BlobKey {
 	return key
 }
 
-func (dl *Publisher) UpdateLinkData(r io.Reader, version uint64) (*PublicReader, *common.BlobKey, error) {
+func (dl *Publisher) UpdateLinkData(r io.Reader, version uint64) (*dynamicpublic.PublicReader, *common.BlobKey, error) {
 	encryptionKey, kvb := dl.calculateEncryptionKey()
 
 	// key validation block precedes the link data
@@ -138,34 +130,20 @@ func (dl *Publisher) UpdateLinkData(r io.Reader, version uint64) (*PublicReader,
 
 	unencryptedLink := unencryptedLinkBuff.Bytes()
 
-	pr := PublicReader{
-		Public: dl.Public,
-	}
-
-	pr.contentVersion = version
-
-	ivGenerator := pr.ivGeneratorPrefilled()
+	ivGenerator := ivGeneratorPrefilled(dl.BlobName(), version)
 	_, _ = ivGenerator.Write(unencryptedLink)
-	pr.iv = ivGenerator.Generate()
+	iv := ivGenerator.Generate()
 
+	// Can not fail - the key and the iv come from their generators
 	encryptedLinkBuff := bytes.NewBuffer(nil)
-	w, err := cipherfactory.StreamCipherWriter(encryptionKey, pr.iv, encryptedLinkBuff)
-	if err != nil {
-		return nil, nil, err
-	}
+	w := golang.Must(cipherfactory.StreamCipherWriter(encryptionKey, iv, encryptedLinkBuff))
 
-	_, err = w.Write(unencryptedLink)
-	if err != nil {
-		return nil, nil, err
-	}
+	// Can not fail - writes to bytes.Buffer never fail
+	_ = golang.Must(w.Write(unencryptedLink))
 
-	signatureHasher := pr.toSignDataHasherPrefilled()
-	storeUint64(signatureHasher, pr.contentVersion)
-	storeDynamicSizeBuff(signatureHasher, pr.iv.Bytes())
-	signatureHasher.Write(encryptedLinkBuff.Bytes())
+	// Signing (public layer format) is done by the core,
+	// can not fail - sizes of the private key and the iv are always valid
+	pr := golang.Must(dynamicpublic.NewSigned(dl.privKey, dl.Nonce(), version, iv.Bytes(), encryptedLinkBuff.Bytes()))
 
-	pr.signature = ed25519.Sign(dl.privKey, signatureHasher.Sum(nil))
-	pr.r = bytes.NewReader(encryptedLinkBuff.Bytes())
-
-	return &pr, encryptionKey, nil
+	return pr, encryptionKey, nil
 }

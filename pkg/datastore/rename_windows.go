@@ -21,6 +21,7 @@ package datastore
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -32,14 +33,23 @@ const (
 	renameRetryMaxDelay = 100 * time.Millisecond
 )
 
-// renameFile atomically replaces the destination file. Windows fails to replace a file that is
-// being replaced or opened at the same time by someone else, such errors are temporary and the
-// rename is retried.
+// renameFile atomically replaces the destination file, both files must be in the same directory.
+//
+// The rename is done through os.Root: on Windows it uses POSIX semantics (unlike os.Rename) so
+// the destination can be replaced while it is being read, the reader keeps getting the old
+// content. It still fails if someone else opened the file without FILE_SHARE_DELETE (e.g. an
+// antivirus), such errors are temporary and the rename is retried.
 func renameFile(from, to string) error {
+	root, err := os.OpenRoot(filepath.Dir(to))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
 	deadline := time.Now().Add(renameRetryTimeout)
 	delay := time.Millisecond
 	for {
-		err := os.Rename(from, to)
+		err := root.Rename(filepath.Base(from), filepath.Base(to))
 		if err == nil || !isTemporaryRenameError(err) || time.Now().After(deadline) {
 			return err
 		}

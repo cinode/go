@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -18,92 +18,34 @@ package dynamiclink
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes/dynamicpublic"
+	"github.com/cinode/go-core/testvectors"
 	"github.com/cinode/go/pkg/common"
 	"github.com/stretchr/testify/require"
 )
 
+// Test vectors are hosted in go-core, which validates the public scope.
+// Here the private layer is validated: link data decryption, key validation
+// block and IV checks. Public-layer failures surface through the wrapper too.
 func TestVectors(t *testing.T) {
-	err := filepath.WalkDir("../../../../testvectors/dynamic", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !strings.HasSuffix(path, ".json") {
-			return nil
-		}
+	require.NotEmpty(t, testvectors.TestCases)
 
-		testCase := struct {
-			Name             string   `json:"name"`
-			Description      string   `json:"description"`
-			GoErrorContains  string   `json:"go_error_contains"`
-			Details          []string `json:"details"`
-			BlobName         []byte   `json:"blob_name"`
-			EncryptionKey    []byte   `json:"encryption_key"`
-			UpdateDataset    []byte   `json:"update_dataset"`
-			DecryptedDataset []byte   `json:"decrypted_dataset"`
-			ValidPublicly    bool     `json:"valid_publicly"`
-			ValidPrivately   bool     `json:"valid_privately"`
-		}{}
-
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-
-		err = json.Unmarshal(data, &testCase)
-		if err != nil {
-			return err
-		}
-
-		det := strings.Join(testCase.Details, "\n")
+	for _, testCase := range testvectors.TestCases {
+		det := testCase.Details
 
 		t.Run(testCase.Name, func(t *testing.T) {
-			t.Run("validate public scope", func(t *testing.T) {
-				err := func() error {
-					bn, err := common.BlobNameFromBytes(testCase.BlobName)
-					if err != nil {
-						return err
-					}
-					pr, err := FromPublicData(
-						bn,
-						bytes.NewReader(testCase.UpdateDataset),
-					)
-					if err != nil {
-						return err
-					}
-
-					dr := pr.GetEncryptedLinkReader()
-
-					_, err = io.ReadAll(dr)
-					if err != nil {
-						return err
-					}
-
-					return nil
-				}()
-
-				if testCase.ValidPublicly {
-					require.NoError(t, err, det)
-				} else {
-					require.ErrorContains(t, err, testCase.GoErrorContains, det)
-				}
-			})
-
 			t.Run("validate private scope", func(t *testing.T) {
 				err := func() error {
-					bn, err := common.BlobNameFromBytes(testCase.BlobName)
+					bn, err := blob.NameFromBytes(testCase.BlobName)
 					if err != nil {
 						return err
 					}
 
-					pr, err := FromPublicData(
+					pr, err := dynamicpublic.FromPublicData(
 						bn,
 						bytes.NewReader(testCase.UpdateDataset),
 					)
@@ -111,7 +53,8 @@ func TestVectors(t *testing.T) {
 						return err
 					}
 
-					dr, err := pr.GetLinkDataReader(
+					dr, err := GetLinkDataReader(
+						pr,
 						common.BlobKeyFromBytes(testCase.EncryptionKey),
 					)
 					if err != nil {
@@ -136,8 +79,5 @@ func TestVectors(t *testing.T) {
 				}
 			})
 		})
-
-		return nil
-	})
-	require.NoError(t, err)
+	}
 }

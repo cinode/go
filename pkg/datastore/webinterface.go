@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -24,7 +24,8 @@ import (
 	"mime/multipart"
 	"net/http"
 
-	"github.com/cinode/go/pkg/common"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/datastore"
 )
 
 var (
@@ -33,7 +34,7 @@ var (
 
 // WebInterface provides simple web interface for given Datastore
 type webInterface struct {
-	ds  DS
+	ds  *datastore.DS
 	log *slog.Logger
 }
 
@@ -45,7 +46,7 @@ func WebInterfaceOptionLogger(log *slog.Logger) WebInterfaceOption {
 
 // WebInterface returns http handler representing web interface to given
 // Datastore instance
-func WebInterface(ds DS, opts ...WebInterfaceOption) http.Handler {
+func WebInterface(ds *datastore.DS, opts ...WebInterfaceOption) http.Handler {
 	ret := &webInterface{
 		ds: ds,
 	}
@@ -76,13 +77,13 @@ func (i *webInterface) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (i *webInterface) getName(_ http.ResponseWriter, r *http.Request) (*common.BlobName, error) {
+func (i *webInterface) getName(_ http.ResponseWriter, r *http.Request) (*blob.Name, error) {
 	// Don't allow url queries and require path to start with '/'
 	if r.URL.Path[0] != '/' || r.URL.RawQuery != "" {
-		return nil, common.ErrInvalidBlobName
+		return nil, blob.ErrInvalidBlobName
 	}
 
-	bn, err := common.BlobNameFromString(r.URL.Path[1:])
+	bn, err := blob.NameFromString(r.URL.Path[1:])
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func (i *webInterface) getName(_ http.ResponseWriter, r *http.Request) (*common.
 	return bn, nil
 }
 
-func (i *webInterface) sendName(name *common.BlobName, w http.ResponseWriter, _ *http.Request) {
+func (i *webInterface) sendName(name *blob.Name, w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-type", "application/json")
 	_ = json.NewEncoder(w).Encode(&webNameResponse{
 		Name: name.String(),
@@ -115,7 +116,7 @@ func (i *webInterface) checkErr(err error, w http.ResponseWriter, r *http.Reques
 		return true
 	}
 
-	if errors.Is(err, ErrNotFound) {
+	if errors.Is(err, datastore.ErrNotFound) {
 		http.NotFound(w, r)
 		return false
 	}

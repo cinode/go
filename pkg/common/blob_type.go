@@ -1,5 +1,5 @@
 /*
-Copyright © 2022 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -16,14 +16,18 @@ limitations under the License.
 
 package common
 
-type BlobType struct {
-	t byte
-}
+import "github.com/cinode/go-core/public/blob"
 
-func NewBlobType(t byte) BlobType {
-	return BlobType{t: t}
-}
+// BlobType identifies the type of a blob
+//
+// Deprecated: use github.com/cinode/go-core/public/blob.Type instead.
+//
+//go:fix inline
+type BlobType = blob.Type
 
-func (b BlobType) IDByte() byte {
-	return b.t
-}
+// NewBlobType creates blob type from its id byte
+//
+// Deprecated: use github.com/cinode/go-core/public/blob.NewType instead.
+//
+//go:fix inline
+func NewBlobType(t byte) blob.Type { return blob.NewType(t) }

@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -22,29 +22,29 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cinode/go/pkg/datastore"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/stretchr/testify/require"
 )
 
 func TestOptions(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	additionalDatastores := []datastore.DS{
+	additionalDatastores := []*datastore.DS{
 		datastore.InMemory(),
 		datastore.InMemory(),
 		datastore.InMemory(),
 	}
 
-	ds := New(
-		datastore.InMemory(),
+	m := newBackend(
+		datastore.NewMemoryStorageBackend(),
 		WithDynamicDataRefreshTime(7*time.Second),
 		WithNotFoundRecheckTime(13*time.Second),
 		WithLogger(log),
 		WithAdditionalDatastores(additionalDatastores...),
-	).(*multiSourceDatastore)
+	)
 
-	require.Equal(t, 7*time.Second, ds.dynamicDataRefreshTime)
-	require.Equal(t, 13*time.Second, ds.notFoundRecheckTime)
-	require.Equal(t, log, ds.log)
-	require.Equal(t, additionalDatastores, ds.additional)
+	require.Equal(t, 7*time.Second, m.dynamicDataRefreshTime)
+	require.Equal(t, 13*time.Second, m.notFoundRecheckTime)
+	require.Equal(t, log, m.log)
+	require.Equal(t, additionalDatastores, m.additional)
 }

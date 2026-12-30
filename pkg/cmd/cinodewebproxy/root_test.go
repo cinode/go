@@ -28,16 +28,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/datastore"
+	"github.com/cinode/go-core/shared/base58"
 	"github.com/cinode/go/pkg/blenc"
-	"github.com/cinode/go/pkg/blobtypes"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/uploader"
-	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/datastore"
+	"github.com/cinode/go/pkg/internal/testutils/testblobs"
 	"github.com/cinode/go/pkg/internal/utilities/cipherfactory"
 	"github.com/cinode/go/pkg/utilities/golang"
-	"github.com/cinode/go/testvectors/testblobs"
-	"github.com/jbenet/go-base58"
 	"github.com/stretchr/testify/require"
 )
 
@@ -126,7 +126,7 @@ func TestGetConfig(t *testing.T) {
 }
 
 func TestWebProxyHandlerInvalidEntrypoint(t *testing.T) {
-	n, err := common.BlobNameFromHashAndType(
+	n, err := blob.NameFromHashAndType(
 		make([]byte, sha256.Size),
 		blobtypes.Static,
 	)
@@ -136,8 +136,8 @@ func TestWebProxyHandlerInvalidEntrypoint(t *testing.T) {
 
 	handler := setupCinodeProxy(
 		t.Context(),
-		datastore.InMemory(),
-		[]datastore.DS{},
+		datastore.NewMemoryStorageBackend(),
+		[]*datastore.DS{},
 		cinodefs.EntrypointFromBlobNameAndKey(n, key),
 	)
 
@@ -162,8 +162,8 @@ func TestWebProxyHandlerInvalidEntrypoint(t *testing.T) {
 }
 
 func TestWebProxyHandlerSimplePage(t *testing.T) {
-	ds := datastore.InMemory()
-	be := blenc.FromDatastore(ds)
+	backend := datastore.NewMemoryStorageBackend()
+	be := blenc.FromDatastore(datastore.New(backend))
 
 	ep := func() *cinodefs.Entrypoint {
 		dir := t.TempDir()
@@ -197,7 +197,7 @@ func TestWebProxyHandlerSimplePage(t *testing.T) {
 		return ep
 	}()
 
-	handler := setupCinodeProxy(t.Context(), ds, []datastore.DS{}, ep)
+	handler := setupCinodeProxy(t.Context(), backend, []*datastore.DS{}, ep)
 
 	server := httptest.NewServer(handler)
 	defer server.Close()

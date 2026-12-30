@@ -17,6 +17,7 @@ limitations under the License.
 package dynamiclink
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
@@ -24,6 +25,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/cinode/go-core/public/blobtypes/dynamicpublic"
 	"github.com/cinode/go/pkg/common"
 	"github.com/stretchr/testify/require"
 )
@@ -35,8 +37,8 @@ func TestCreate(t *testing.T) {
 		require.NotNil(t, dl)
 
 		require.NotEmpty(t, dl.privKey)
-		require.NotEmpty(t, dl.publicKey)
-		require.NotZero(t, dl.nonce)
+		require.NotEmpty(t, dl.PublicKey())
+		require.NotZero(t, dl.Nonce())
 	})
 
 	t.Run("error from rand source", func(t *testing.T) {
@@ -64,8 +66,8 @@ func TestFromAuthInfo(t *testing.T) {
 		dl2, err := FromAuthInfo(authInfo)
 		require.NoError(t, err)
 		require.Equal(t, dl1.privKey, dl2.privKey)
-		require.Equal(t, dl1.publicKey, dl2.publicKey)
-		require.Equal(t, dl1.nonce, dl2.nonce)
+		require.Equal(t, dl1.PublicKey(), dl2.PublicKey())
+		require.Equal(t, dl1.Nonce(), dl2.Nonce())
 		require.Equal(t, dl1.BlobName(), dl2.BlobName())
 	})
 
@@ -88,8 +90,8 @@ func TestReNonce(t *testing.T) {
 		dl2, err := ReNonce(dl1, rand.Reader)
 		require.NoError(t, err)
 		require.Equal(t, dl1.privKey, dl2.privKey)
-		require.Equal(t, dl1.publicKey, dl2.publicKey)
-		require.NotEqual(t, dl1.nonce, dl2.nonce)
+		require.Equal(t, dl1.PublicKey(), dl2.PublicKey())
+		require.NotEqual(t, dl1.Nonce(), dl2.Nonce())
 		require.NotEqual(t, dl1.BlobName(), dl2.BlobName())
 	})
 
@@ -112,19 +114,43 @@ func TestPublisherUpdateLinkData(t *testing.T) {
 	dl, err := Create(rand.Reader)
 	require.NoError(t, err)
 
-	pr, key, err := dl.UpdateLinkData(io.LimitReader(rand.Reader, 32), 0)
+	linkData := make([]byte, 32)
+	_, err = rand.Read(linkData)
+	require.NoError(t, err)
+
+	pr, key, err := dl.UpdateLinkData(bytes.NewReader(linkData), 0)
 	require.NoError(t, err)
 	require.NotNil(t, key)
-	require.NotNil(t, pr.r)
-	require.NotNil(t, pr.iv)
-	require.NotNil(t, pr.signature)
-	require.EqualValues(t, 0, pr.contentVersion)
+	require.NotNil(t, pr.IV())
+	require.NotNil(t, pr.Signature())
+	require.EqualValues(t, 0, pr.ContentVersion())
 
 	t.Run("successful update", func(t *testing.T) {
 		pr2, key2, err := dl.UpdateLinkData(io.LimitReader(rand.Reader, 32), 1)
 		require.NoError(t, err)
 		require.Equal(t, key, key2)
-		require.EqualValues(t, 1, pr2.contentVersion)
+		require.Equal(t, key, dl.EncryptionKey())
+		require.EqualValues(t, 1, pr2.ContentVersion())
+	})
+
+	t.Run("produces a valid public dataset", func(t *testing.T) {
+		data, err := io.ReadAll(pr.GetPublicDataReader())
+		require.NoError(t, err)
+
+		parsed, err := dynamicpublic.FromPublicData(dl.BlobName(), bytes.NewReader(data))
+		require.NoError(t, err)
+		require.Equal(t, dl.PublicKey(), parsed.PublicKey())
+		require.Equal(t, dl.Nonce(), parsed.Nonce())
+		require.Equal(t, pr.ContentVersion(), parsed.ContentVersion())
+		require.Equal(t, pr.IV(), parsed.IV())
+		require.Equal(t, pr.Signature(), parsed.Signature())
+
+		// Link data can be decrypted with the link's key
+		r, err := ReadLinkData(dl.BlobName(), bytes.NewReader(data), key)
+		require.NoError(t, err)
+		decrypted, err := io.ReadAll(r)
+		require.NoError(t, err)
+		require.Equal(t, linkData, decrypted)
 	})
 
 	t.Run("failed data reader", func(t *testing.T) {

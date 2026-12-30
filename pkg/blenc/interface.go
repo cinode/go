@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,14 +20,16 @@ import (
 	"context"
 	"io"
 
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/datastore"
 )
 
 // AuthInfo is an opaque data that is necessary to perform update of a blob with the same name
 type AuthInfo = []byte
 
 var (
+	// Deprecated: use github.com/cinode/go-core/public/datastore.ErrNotFound instead.
 	ErrNotFound = datastore.ErrNotFound
 )
 
@@ -41,7 +43,7 @@ type BE interface {
 	// close the reader once done working with it.
 	Open(
 		ctx context.Context,
-		name *common.BlobName,
+		name *blob.Name,
 		key *common.BlobKey,
 	) (
 		io.ReadCloser,
@@ -52,10 +54,10 @@ type BE interface {
 	// AuthInfo that allows blob's update is returned
 	Create(
 		ctx context.Context,
-		blobType common.BlobType,
+		blobType blob.Type,
 		r io.Reader,
 	) (
-		*common.BlobName,
+		*blob.Name,
 		*common.BlobKey,
 		*common.AuthInfo,
 		error,
@@ -67,7 +69,7 @@ type BE interface {
 	// A valid auth info is necessary to ensure a correct new content can be created
 	Update(
 		ctx context.Context,
-		name *common.BlobName,
+		name *blob.Name,
 		ai *common.AuthInfo,
 		key *common.BlobKey,
 		r io.Reader,
@@ -77,13 +79,13 @@ type BE interface {
 	// to underlying datastore.
 	Exists(
 		ctx context.Context,
-		name *common.BlobName,
+		name *blob.Name,
 	) (bool, error)
 
 	// Delete tries to remove blob with given name. It forwards the call to
 	// underlying datastore.
 	Delete(
 		ctx context.Context,
-		name *common.BlobName,
+		name *blob.Name,
 	) error
 }

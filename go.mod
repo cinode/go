@@ -3,6 +3,7 @@ module github.com/cinode/go
 go 1.27
 
 require (
+	github.com/cinode/go-core v0.0.0-20261230141823-20eed3f2ec75
 	github.com/jbenet/go-base58 v0.0.0-20150317085156-6237cf65f3a6
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
