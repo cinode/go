@@ -26,6 +26,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cinode/go-core/public/blob"
@@ -115,7 +116,23 @@ func (s *MultiSourceDatastoreTestSuite) TestStaticBlobPropagation() {
 	require.EqualValues(t, "Hello world 2", s.fetchBlob(ds, bn2))
 }
 
+// runWithFakeClock runs the test in a synctest bubble: the time only advances
+// while the test sleeps, results do not depend on the speed of the machine
+func (s *MultiSourceDatastoreTestSuite) runWithFakeClock(test func()) {
+	origT := s.T()
+	defer s.SetT(origT)
+
+	synctest.Test(origT, func(t *testing.T) {
+		s.SetT(t)
+		test()
+	})
+}
+
 func (s *MultiSourceDatastoreTestSuite) TestNotFoundRecheck() {
+	s.runWithFakeClock(s.testNotFoundRecheck)
+}
+
+func (s *MultiSourceDatastoreTestSuite) testNotFoundRecheck() {
 	t := s.T()
 
 	main := datastore.NewMemoryStorageBackend()
@@ -136,19 +153,22 @@ func (s *MultiSourceDatastoreTestSuite) TestNotFoundRecheck() {
 	// Add the blob to the additional datastore
 	s.addStaticBlob(add, "Hello world")
 
-	// The not found state should be cached for a while
-	for range 10 {
-		// Result still cached
-		s.ensureNotFound(ds, bn)
-	}
+	// The not found state should be cached until the recheck time passes
+	s.ensureNotFound(ds, bn)
+	time.Sleep(time.Millisecond * 10)
+	s.ensureNotFound(ds, bn)
 
-	time.Sleep(time.Millisecond * 20)
+	time.Sleep(time.Nanosecond)
 
 	// Should refresh by now
 	require.EqualValues(t, "Hello world", s.fetchBlob(ds, bn))
 }
 
 func (s *MultiSourceDatastoreTestSuite) TestDynamicLinkRefresh() {
+	s.runWithFakeClock(s.testDynamicLinkRefresh)
+}
+
+func (s *MultiSourceDatastoreTestSuite) testDynamicLinkRefresh() {
 	t := s.T()
 
 	main := datastore.NewMemoryStorageBackend()
@@ -176,12 +196,12 @@ func (s *MultiSourceDatastoreTestSuite) TestDynamicLinkRefresh() {
 	// Update the data in the additional datastore
 	s.updateLink(t, dlp, 2, add, "Hello world 2")
 
-	// Old link data should be cached
-	for range 10 {
-		require.EqualValues(t, "Hello world", s.fetchLink(ds, bn, key))
-	}
+	// Old link data should be cached until the refresh time passes
+	require.EqualValues(t, "Hello world", s.fetchLink(ds, bn, key))
+	time.Sleep(time.Millisecond * 100)
+	require.EqualValues(t, "Hello world", s.fetchLink(ds, bn, key))
 
-	time.Sleep(time.Millisecond * 200)
+	time.Sleep(time.Nanosecond)
 
 	// The updated data should be available in the main datastore by now
 	require.EqualValues(t, "Hello world 2", s.fetchLink(ds, bn, key))
