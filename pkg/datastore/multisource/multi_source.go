@@ -19,6 +19,7 @@ package multisource
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"sync"
@@ -217,6 +218,18 @@ func (m *multiSourceDatastore) startBlobDownload(
 		)
 		err = m.main.Update(ctx, name, r)
 		r.Close()
+		if errors.Is(err, blobtypes.ErrValidationFailed) {
+			// The source is at fault, treat the blob as not found there. Contrary to
+			// a failed store this is cached, otherwise each request would download
+			// the invalid data again.
+			m.log.Warn("Ignoring invalid blob data from additional datastore",
+				"blob", name.String(),
+				"datastore", ds.Address(),
+				"datastore-num", i+1,
+				"err", err,
+			)
+			continue
+		}
 		if err != nil {
 			m.log.Error("Failed to store blob in local datastore",
 				slog.Any("err", err),

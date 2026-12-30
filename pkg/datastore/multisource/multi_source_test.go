@@ -23,6 +23,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -319,4 +320,40 @@ func (s *MultiSourceDatastoreTestSuite) TestFailedStoreIsFetchedAgain() {
 
 	// The failure is not cached, the next request fetches the blob again
 	require.EqualValues(t, "Hello world", s.fetchBlob(ds, bn))
+}
+
+// corruptedDS returns invalid data for every blob
+type corruptedDS struct {
+	datastore.DS
+	opens atomic.Int32
+}
+
+func (c *corruptedDS) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
+	c.opens.Add(1)
+	return io.NopCloser(strings.NewReader("corrupted")), nil
+}
+
+func (s *MultiSourceDatastoreTestSuite) TestInvalidDataIsNotFound() {
+	t := s.T()
+
+	corrupted := &corruptedDS{DS: datastore.InMemory()}
+	valid := datastore.InMemory()
+
+	ds := New(
+		datastore.InMemory(),
+		WithDynamicDataRefreshTime(time.Hour),
+		WithNotFoundRecheckTime(time.Hour),
+		WithAdditionalDatastores(corrupted, valid),
+	)
+
+	// Invalid data does not prevent fetching the blob from other sources
+	s.Require().Equal("Hello world", s.fetchBlob(ds, s.addStaticBlob(valid, "Hello world")))
+	require.EqualValues(t, 1, corrupted.opens.Load())
+
+	// Not found result is cached, invalid data is not downloaded with every request
+	missing := s.addStaticBlob(datastore.InMemory(), "missing")
+	for range 10 {
+		s.ensureNotFound(ds, missing)
+	}
+	require.EqualValues(t, 2, corrupted.opens.Load())
 }
