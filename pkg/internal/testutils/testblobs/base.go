@@ -26,6 +26,7 @@ import (
 	"github.com/cinode/go-core/public/blob"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/common"
+	"github.com/cinode/go/pkg/utilities/golang"
 )
 
 type TestBlob struct {
@@ -45,13 +46,11 @@ func (s *TestBlob) PutWithAuth(baseURL, username, password string) error {
 		return err
 	}
 
-	req, err := http.NewRequest(
+	// Can not fail - the method is valid and the url was already parsed above
+	req := golang.Must(http.NewRequest(
 		http.MethodPut,
 		finalURL,
-		bytes.NewReader(s.UpdateDataset))
-	if err != nil {
-		return err
-	}
+		bytes.NewReader(s.UpdateDataset)))
 
 	if username != "" || password != "" {
 		req.SetBasicAuth(username, password)
