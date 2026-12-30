@@ -119,22 +119,17 @@ func (m *multiSourceDatastore) fetch(ctx context.Context, name *blob.Name) {
 	// also if dynamic content is queried and it was not updated in enough time,
 	// do an update process
 
-	for {
-		waitChan, startDownload := m.determineBlobState(name)
+	waitChan, startDownload := m.determineBlobState(name)
 
-		switch {
-		case startDownload:
-			// Start the download routine
-			m.startBlobDownload(ctx, name, waitChan)
+	switch {
+	case startDownload:
+		// Start the download routine
+		m.startBlobDownload(ctx, name, waitChan)
 
-		case waitChan == nil:
-			// No ned to do anything, blob ready
-			return
-
-		default:
-			// Wait for the current in-progress download
-			<-waitChan
-		}
+	case waitChan != nil:
+		// Wait for the current in-progress download, its result is used
+		// even if it failed, the next request will try again
+		<-waitChan
 	}
 }
 
@@ -203,6 +198,7 @@ func (m *multiSourceDatastore) startBlobDownload(
 	)
 
 	wasFound := false
+	storeFailed := false
 
 	for i, ds := range m.additional {
 		r, err := ds.Open(ctx, name)
@@ -226,10 +222,12 @@ func (m *multiSourceDatastore) startBlobDownload(
 				slog.Any("err", err),
 				slog.String("blob", name.String()),
 			)
+			storeFailed = true
+			continue
 		}
 		wasFound = true
 	}
-	if !wasFound {
+	if !wasFound && !storeFailed {
 		m.log.Warn("Did not find blob in any datastore",
 			"blob", name.String(),
 		)
@@ -238,6 +236,13 @@ func (m *multiSourceDatastore) startBlobDownload(
 
 	m.m.Lock()
 	defer m.m.Unlock()
+
+	if storeFailed && !wasFound {
+		// Do not cache a failure as a success, the next request will
+		// try to fetch the blob again
+		delete(m.blobStates, name.String())
+		return
+	}
 
 	m.blobStates[name.String()] = multiSourceDatastoreBlobState{
 		lastUpdateTime: time.Now(),

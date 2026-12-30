@@ -284,3 +284,39 @@ func (s *MultiSourceDatastoreTestSuite) TestParallelDownloads() {
 		"download should be started once for all goroutinesS",
 	)
 }
+
+// failingUpdateDS fails the given number of Update calls, then works normally
+type failingUpdateDS struct {
+	datastore.DS
+	failures atomic.Int32
+}
+
+func (f *failingUpdateDS) Update(ctx context.Context, name *blob.Name, r io.Reader) error {
+	if f.failures.Add(-1) >= 0 {
+		return coredatastore.ErrUploadInProgress
+	}
+	return f.DS.Update(ctx, name, r)
+}
+
+func (s *MultiSourceDatastoreTestSuite) TestFailedStoreIsFetchedAgain() {
+	t := s.T()
+
+	main := &failingUpdateDS{DS: coredatastore.InMemory()}
+	main.failures.Store(1)
+	add := coredatastore.InMemory()
+
+	ds := New(
+		main,
+		WithDynamicDataRefreshTime(time.Hour),
+		WithNotFoundRecheckTime(time.Hour),
+		WithAdditionalDatastores(add),
+	)
+
+	bn := s.addStaticBlob(add, "Hello world")
+
+	// Storing the fetched blob fails, it is not available yet
+	s.ensureNotFound(ds, bn)
+
+	// The failure is not cached, the next request fetches the blob again
+	require.EqualValues(t, "Hello world", s.fetchBlob(ds, bn))
+}
