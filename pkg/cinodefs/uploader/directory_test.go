@@ -25,10 +25,10 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/cinodefs/uploader"
-	"github.com/cinode/go/pkg/datastore"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )

@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+//nolint:staticcheck // testing multisource with legacy datastore.DS
 package multisource
 
 import (
@@ -27,7 +28,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cinode/go/pkg/blobtypes"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	coredatastore "github.com/cinode/go-core/public/datastore"
+	"github.com/cinode/go-core/public/datastore/conformance"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/internal/blobtypes/dynamiclink"
@@ -36,10 +40,8 @@ import (
 )
 
 func TestInterface(t *testing.T) {
-	suite.Run(t, &datastore.TestSuite{
-		CreateDS: func() (datastore.DS, error) {
-			return New(datastore.InMemory()), nil
-		},
+	conformance.RunDatastoreTests(t, func(t *testing.T) *coredatastore.DS {
+		return datastore.ToCore(New(coredatastore.InMemory()))
 	})
 }
 
@@ -51,18 +53,18 @@ func TestMultiSourceDatastore(t *testing.T) {
 	suite.Run(t, &MultiSourceDatastoreTestSuite{})
 }
 
-func (s *MultiSourceDatastoreTestSuite) addStaticBlob(ds datastore.DS, c string) *common.BlobName {
+func (s *MultiSourceDatastoreTestSuite) addStaticBlob(ds datastore.DS, c string) *blob.Name {
 	t := s.T()
 
 	hash := sha256.Sum256([]byte(c))
-	name, err := common.BlobNameFromHashAndType(hash[:], blobtypes.Static)
+	name, err := blob.NameFromHashAndType(hash[:], blobtypes.Static)
 	require.NoError(t, err)
 	err = ds.Update(t.Context(), name, bytes.NewReader([]byte(c)))
 	require.NoError(t, err)
 	return name
 }
 
-func (s *MultiSourceDatastoreTestSuite) fetchBlob(ds datastore.DS, n *common.BlobName) string {
+func (s *MultiSourceDatastoreTestSuite) fetchBlob(ds datastore.DS, n *blob.Name) string {
 	t := s.T()
 
 	rc, err := ds.Open(t.Context(), n)
@@ -77,19 +79,19 @@ func (s *MultiSourceDatastoreTestSuite) fetchBlob(ds datastore.DS, n *common.Blo
 	return string(data)
 }
 
-func (s *MultiSourceDatastoreTestSuite) ensureNotFound(ds datastore.DS, n *common.BlobName) {
+func (s *MultiSourceDatastoreTestSuite) ensureNotFound(ds datastore.DS, n *blob.Name) {
 	t := s.T()
 
 	_, err := ds.Open(t.Context(), n)
-	require.ErrorIs(t, err, datastore.ErrNotFound)
+	require.ErrorIs(t, err, coredatastore.ErrNotFound)
 }
 
 func (s *MultiSourceDatastoreTestSuite) TestStaticBlobPropagation() {
 	t := s.T()
 
-	main := datastore.InMemory()
-	add1 := datastore.InMemory()
-	add2 := datastore.InMemory()
+	main := coredatastore.InMemory()
+	add1 := coredatastore.InMemory()
+	add2 := coredatastore.InMemory()
 
 	ds := New(
 		main,
@@ -113,10 +115,10 @@ func (s *MultiSourceDatastoreTestSuite) TestStaticBlobPropagation() {
 func (s *MultiSourceDatastoreTestSuite) TestNotFoundRecheck() {
 	t := s.T()
 
-	main := datastore.InMemory()
-	add := datastore.InMemory()
+	main := coredatastore.InMemory()
+	add := coredatastore.InMemory()
 
-	bn := s.addStaticBlob(datastore.InMemory(), "Hello world")
+	bn := s.addStaticBlob(coredatastore.InMemory(), "Hello world")
 
 	ds := New(
 		main,
@@ -146,8 +148,8 @@ func (s *MultiSourceDatastoreTestSuite) TestNotFoundRecheck() {
 func (s *MultiSourceDatastoreTestSuite) TestDynamicLinkRefresh() {
 	t := s.T()
 
-	main := datastore.InMemory()
-	add := datastore.InMemory()
+	main := coredatastore.InMemory()
+	add := coredatastore.InMemory()
 
 	ds := New(
 		main,
@@ -200,7 +202,7 @@ func (s *MultiSourceDatastoreTestSuite) updateLink(
 
 func (s *MultiSourceDatastoreTestSuite) fetchLink(
 	ds datastore.DS,
-	bn *common.BlobName,
+	bn *blob.Name,
 	key *common.BlobKey,
 ) string {
 	t := s.T()
@@ -210,10 +212,7 @@ func (s *MultiSourceDatastoreTestSuite) fetchLink(
 
 	defer rdr.Close()
 
-	pr, err := dynamiclink.FromPublicData(bn, rdr)
-	require.NoError(t, err)
-
-	lrdr, err := pr.GetLinkDataReader(key)
+	lrdr, err := dynamiclink.ReadLinkData(bn, rdr, key)
 	require.NoError(t, err)
 
 	data, err := io.ReadAll(lrdr)
@@ -228,7 +227,7 @@ type testSyncReaderDS struct {
 	openCount atomic.Int32
 }
 
-func (s *testSyncReaderDS) Open(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+func (s *testSyncReaderDS) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	s.openCount.Add(1)
 	<-s.waitChan
 	return s.DS.Open(ctx, name)
@@ -237,8 +236,8 @@ func (s *testSyncReaderDS) Open(ctx context.Context, name *common.BlobName) (io.
 func (s *MultiSourceDatastoreTestSuite) TestParallelDownloads() {
 	t := s.T()
 
-	main := datastore.InMemory()
-	add := datastore.InMemory()
+	main := coredatastore.InMemory()
+	add := coredatastore.InMemory()
 	addSync := &testSyncReaderDS{DS: add, waitChan: make(chan struct{})}
 
 	ds := New(

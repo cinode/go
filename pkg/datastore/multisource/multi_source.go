@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+//nolint:staticcheck // multisource implements and composes legacy datastore.DS
 package multisource
 
 import (
@@ -23,8 +24,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cinode/go/pkg/blobtypes"
-	"github.com/cinode/go/pkg/common"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
 	"github.com/cinode/go/pkg/datastore"
 )
 
@@ -92,25 +93,25 @@ func (m *multiSourceDatastore) Address() string {
 	return "multi-source://"
 }
 
-func (m *multiSourceDatastore) Open(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+func (m *multiSourceDatastore) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	m.fetch(ctx, name)
 	return m.main.Open(ctx, name)
 }
 
-func (m *multiSourceDatastore) Update(ctx context.Context, name *common.BlobName, r io.Reader) error {
+func (m *multiSourceDatastore) Update(ctx context.Context, name *blob.Name, r io.Reader) error {
 	return m.main.Update(ctx, name, r)
 }
 
-func (m *multiSourceDatastore) Exists(ctx context.Context, name *common.BlobName) (bool, error) {
+func (m *multiSourceDatastore) Exists(ctx context.Context, name *blob.Name) (bool, error) {
 	m.fetch(ctx, name)
 	return m.main.Exists(ctx, name)
 }
 
-func (m *multiSourceDatastore) Delete(ctx context.Context, name *common.BlobName) error {
+func (m *multiSourceDatastore) Delete(ctx context.Context, name *blob.Name) error {
 	return m.main.Delete(ctx, name)
 }
 
-func (m *multiSourceDatastore) fetch(ctx context.Context, name *common.BlobName) {
+func (m *multiSourceDatastore) fetch(ctx context.Context, name *blob.Name) {
 	// TODO:
 	// if not found locally, go over all additional sources and check if exists,
 	// for dynamic content, perform merge operation if found in more than one,
@@ -137,7 +138,7 @@ func (m *multiSourceDatastore) fetch(ctx context.Context, name *common.BlobName)
 	}
 }
 
-func (m *multiSourceDatastore) determineBlobState(name *common.BlobName) (
+func (m *multiSourceDatastore) determineBlobState(name *blob.Name) (
 	finishedDownloadingChannel chan struct{},
 	needsDownload bool,
 ) {
@@ -177,7 +178,7 @@ func (m *multiSourceDatastore) determineBlobState(name *common.BlobName) (
 // needsDownload checks if the blob needs to be downloaded based on the state and the current time.
 func (m *multiSourceDatastore) needsDownload(
 	state multiSourceDatastoreBlobState,
-	name *common.BlobName,
+	name *blob.Name,
 	now time.Time,
 ) bool {
 	switch {
@@ -194,7 +195,7 @@ func (m *multiSourceDatastore) needsDownload(
 
 func (m *multiSourceDatastore) startBlobDownload(
 	ctx context.Context,
-	name *common.BlobName,
+	name *blob.Name,
 	waitChan chan struct{},
 ) {
 	m.log.Info("Starting download",

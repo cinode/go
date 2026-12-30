@@ -24,7 +24,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cinode/go/pkg/blobtypes"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/internal/utilities/securefifo"
@@ -32,7 +33,7 @@ import (
 
 // FromDatastore creates Blob Encoder using given datastore implementation as
 // the storage layer
-func FromDatastore(ds datastore.DS) BE {
+func FromDatastore(ds datastore.DS) BE { //nolint:staticcheck // compatibility layer accepts legacy DS
 	return &beDatastore{
 		ds:              ds,
 		rand:            rand.Reader,
@@ -67,17 +68,17 @@ func monotonicVersionSource(now func() time.Time) versionSource {
 type secureFifoGenerator func() (securefifo.Writer, error)
 
 type beDatastore struct {
-	ds              datastore.DS
+	ds              datastore.DS //nolint:staticcheck // compatibility layer accepts legacy DS
 	rand            io.Reader
 	generateVersion versionSource
 	newSecureFifo   secureFifoGenerator
 }
 
-func (be *beDatastore) Open(ctx context.Context, name *common.BlobName, key *common.BlobKey) (io.ReadCloser, error) {
+func (be *beDatastore) Open(ctx context.Context, name *blob.Name, key *common.BlobKey) (io.ReadCloser, error) {
 	switch name.Type() {
 	case blobtypes.Static:
 		return be.openStatic(ctx, name, key)
-	case blobtypes.DynamicLink:
+	case blobtypes.Dynamic:
 		return be.openDynamicLink(ctx, name, key)
 	}
 	return nil, blobtypes.ErrUnknownBlobType
@@ -85,10 +86,10 @@ func (be *beDatastore) Open(ctx context.Context, name *common.BlobName, key *com
 
 func (be *beDatastore) Create(
 	ctx context.Context,
-	blobType common.BlobType,
+	blobType blob.Type,
 	r io.Reader,
 ) (
-	*common.BlobName,
+	*blob.Name,
 	*common.BlobKey,
 	*common.AuthInfo,
 	error,
@@ -96,7 +97,7 @@ func (be *beDatastore) Create(
 	switch blobType {
 	case blobtypes.Static:
 		return be.createStatic(ctx, r)
-	case blobtypes.DynamicLink:
+	case blobtypes.Dynamic:
 		return be.createDynamicLink(ctx, r)
 	}
 	return nil, nil, nil, blobtypes.ErrUnknownBlobType
@@ -104,7 +105,7 @@ func (be *beDatastore) Create(
 
 func (be *beDatastore) Update(
 	ctx context.Context,
-	name *common.BlobName,
+	name *blob.Name,
 	authInfo *common.AuthInfo,
 	key *common.BlobKey,
 	r io.Reader,
@@ -112,16 +113,16 @@ func (be *beDatastore) Update(
 	switch name.Type() {
 	case blobtypes.Static:
 		return be.updateStatic(ctx, name, authInfo, key, r)
-	case blobtypes.DynamicLink:
+	case blobtypes.Dynamic:
 		return be.updateDynamicLink(ctx, name, authInfo, key, r)
 	}
 	return blobtypes.ErrUnknownBlobType
 }
 
-func (be *beDatastore) Exists(ctx context.Context, name *common.BlobName) (bool, error) {
+func (be *beDatastore) Exists(ctx context.Context, name *blob.Name) (bool, error) {
 	return be.ds.Exists(ctx, name)
 }
 
-func (be *beDatastore) Delete(ctx context.Context, name *common.BlobName) error {
+func (be *beDatastore) Delete(ctx context.Context, name *blob.Name) error {
 	return be.ds.Delete(ctx, name)
 }

@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -19,6 +19,8 @@ package datastore
 import (
 	"fmt"
 	"strings"
+
+	"github.com/cinode/go-core/public/datastore"
 )
 
 const (
@@ -26,7 +28,7 @@ const (
 	rawFilePrefix  = "file-raw://"
 	webPrefixHTTP  = "http://"
 	webPrefixHTTPS = "https://"
-	memoryPrefix   = "memory://"
+	memoryPrefix   = datastore.MemoryAddress
 )
 
 var (
@@ -60,7 +62,7 @@ func FromLocation(location string) (DS, error) {
 		if location != memoryPrefix {
 			return nil, ErrInvalidMemoryLocation
 		}
-		return InMemory(), nil
+		return datastore.InMemory(), nil
 
 	default:
 		return InFileSystem(location)

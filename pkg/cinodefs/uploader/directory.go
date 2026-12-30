@@ -28,7 +28,7 @@ import (
 
 	_ "embed"
 
-	"github.com/cinode/go/pkg/blenc"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/cinodefs"
 	"github.com/cinode/go/pkg/utilities/golang"
 )
@@ -38,7 +38,8 @@ const (
 )
 
 var (
-	ErrNotFound             = blenc.ErrNotFound
+	// Deprecated: use github.com/cinode/go-core/public/datastore.ErrNotFound instead.
+	ErrNotFound             = datastore.ErrNotFound
 	ErrNotADirectory        = errors.New("entry is not a directory")
 	ErrNotAFile             = errors.New("entry is not a file")
 	ErrNotADirectoryOrAFile = errors.New("entry is neither a directory nor a regular file")

@@ -16,62 +16,41 @@ limitations under the License.
 
 package dynamiclink
 
-import (
-	"bytes"
-	"crypto/ed25519"
-	"crypto/sha256"
-	"fmt"
-	"hash"
-	"io"
-	"testing/iotest"
+// Public-layer part of dynamic links (format, signature validation, forward
+// progress) lives in github.com/cinode/go-core/public/blobtypes/dynamicpublic.
+// This package only adds the private layer on top of it: encryption key
+// derivation, link data encryption / decryption and its validation.
 
-	"github.com/cinode/go/pkg/blobtypes"
+import (
+	"crypto/ed25519"
+	"fmt"
+	"io"
+
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/blobtypes/dynamicpublic"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/internal/utilities/cipherfactory"
 	"github.com/cinode/go/pkg/internal/utilities/validatingreader"
 )
 
+// Private-layer errors
 var (
-	ErrInvalidDynamicLinkData = fmt.Errorf(
-		"%w for dynamic link",
-		blobtypes.ErrValidationFailed,
-	)
-	ErrInvalidDynamicLinkDataReservedByte = fmt.Errorf(
-		"%w: invalid value of the reserved byte",
-		ErrInvalidDynamicLinkData,
-	)
-	ErrInvalidDynamicLinkDataBlobName = fmt.Errorf(
-		"%w: blob name mismatch",
-		ErrInvalidDynamicLinkData,
-	)
-	ErrInvalidDynamicLinkDataSignature = fmt.Errorf(
-		"%w: signature mismatch",
-		ErrInvalidDynamicLinkData,
-	)
-	ErrInvalidDynamicLinkDataTruncated = fmt.Errorf(
-		"%w: data truncated",
-		ErrInvalidDynamicLinkData,
-	)
-	ErrInvalidDynamicLinkDataBlockSize = fmt.Errorf(
-		"%w: block size too large",
-		ErrInvalidDynamicLinkData,
-	)
 	ErrInvalidDynamicLinkInternalReservedByte = fmt.Errorf(
 		"%w: invalid value of the internal reserved byte",
-		ErrInvalidDynamicLinkData,
+		dynamicpublic.ErrInvalidDynamicData,
 	)
-
 	ErrInvalidDynamicLinkIVMismatch = fmt.Errorf(
 		"%w: iv mismatch",
-		ErrInvalidDynamicLinkData,
+		dynamicpublic.ErrInvalidDynamicData,
 	)
 	ErrInvalidDynamicLinkKeyMismatch = fmt.Errorf(
 		"%w: key mismatch",
-		ErrInvalidDynamicLinkData,
+		dynamicpublic.ErrInvalidDynamicData,
 	)
 	ErrInvalidDynamicLinkKeyValidationBlock = fmt.Errorf(
 		"%w: invalid key validation block",
-		ErrInvalidDynamicLinkData,
+		dynamicpublic.ErrInvalidDynamicData,
 	)
 	ErrInvalidDynamicLinkKeyValidationBlockSignature = fmt.Errorf(
 		"%w signature",
@@ -80,200 +59,28 @@ var (
 )
 
 const (
-	reservedByteValue byte = 0
+	reservedByteValue = dynamicpublic.ReservedByteValue
 
-	signatureForLinkData                byte = 0x00
-	signatureForEncryptionKeyGeneration byte = 0x01
+	signatureForEncryptionKeyGeneration = dynamicpublic.SignaturePrefixEncryptionKeyGeneration
 )
 
-// Public represents public link static data
-//
-// That identity corresponds to a single blob name
-type Public struct {
-	publicKey ed25519.PublicKey
-	nonce     uint64
-}
+func ivGeneratorPrefilled(name *blob.Name, contentVersion uint64) cipherfactory.IVGenerator {
+	ivGenerator := cipherfactory.NewIVGenerator(blobtypes.Dynamic)
 
-func (d *Public) BlobName() *common.BlobName {
-	hasher := sha256.New()
-
-	storeByte(hasher, reservedByteValue)
-	storeBuff(hasher, d.publicKey)
-	storeUint64(hasher, d.nonce)
-
-	bn, _ := common.BlobNameFromHashAndType(hasher.Sum(nil), blobtypes.DynamicLink)
-	return bn
-}
-
-// PublicReader can be used to read publicly available information
-// from given public data stream (or validate and stream the data out)
-// The data can only be read once due to a streaming nature (it read
-// the data on-the-fly from another reader).
-type PublicReader struct {
-	r         io.Reader
-	iv        *common.BlobIV
-	signature []byte
-	Public
-	contentVersion uint64
-}
-
-// FromPublicData creates an encrypted dynamic link data (public part) from given io.Reader
-//
-// Invalid links are rejected - i.e. if there's any error while reading the data
-// or when the validation of the link fails for whatever reason
-func FromPublicData(name *common.BlobName, r io.Reader) (*PublicReader, error) {
-	dl := PublicReader{
-		publicKey: make([]byte, ed25519.PublicKeySize),
-		signature: make([]byte, ed25519.SignatureSize),
-	}
-
-	// 1. Static data independent from the linked blob
-
-	reserved, err := readByte(r, "reserved byte")
-	if err != nil {
-		return nil, err
-	}
-	if reserved != reservedByteValue {
-		return nil, fmt.Errorf(
-			"%w: %d, expected 0",
-			ErrInvalidDynamicLinkDataReservedByte, reserved,
-		)
-	}
-
-	err = readBuff(r, dl.publicKey, "public key")
-	if err != nil {
-		return nil, err
-	}
-
-	dl.nonce, err = readUint64(r, "nonce")
-	if err != nil {
-		return nil, err
-	}
-
-	if !dl.BlobName().Equal(name) {
-		return nil, ErrInvalidDynamicLinkDataBlobName
-	}
-
-	// 2. Structures related to dynamic link data
-
-	err = readBuff(r, dl.signature, "signature")
-	if err != nil {
-		return nil, err
-	}
-
-	// after signature, all bytes from the data stream are used in
-	// signature validation
-	encryptedLinkDataHasher := dl.toSignDataHasherPrefilled()
-	r = io.TeeReader(r, encryptedLinkDataHasher)
-
-	dl.contentVersion, err = readUint64(r, "content version")
-	if err != nil {
-		return nil, err
-	}
-
-	iv, err := readDynamicSizeBuff(r, "iv")
-	if err != nil {
-		return nil, err
-	}
-	dl.iv = common.BlobIVFromBytes(iv)
-
-	// Starting from validations at this point, errors are returned while reading.
-	// This is to prepare for future improvements when real streaming is
-	// introduced where those validations cal only be performed
-	// after the whole data is read
-
-	elink, err := func() ([]byte, error) {
-		elink, err := io.ReadAll(r)
-		if err != nil {
-			return nil, err
-		}
-
-		encryptedLinkDataHash := encryptedLinkDataHasher.Sum(nil)
-
-		if !ed25519.Verify(
-			dl.publicKey,
-			encryptedLinkDataHash,
-			dl.signature,
-		) {
-			return nil, ErrInvalidDynamicLinkDataSignature
-		}
-
-		return elink, nil
-	}()
-
-	if err != nil {
-		dl.r = iotest.ErrReader(err)
-	} else {
-		dl.r = bytes.NewReader(elink)
-	}
-
-	return &dl, nil
-}
-
-func (d *PublicReader) GetEncryptedLinkReader() io.Reader {
-	// Sanity check - the reader can only be taken once
-	defer func() { d.r = nil }()
-	if d.r == nil {
-		panic("Reader can only be fetched once")
-	}
-	return d.r
-}
-
-func (d *PublicReader) GetPublicDataReader() io.Reader {
-	// Preamble - static link data
-	w := bytes.NewBuffer(nil)
-
-	storeByte(w, reservedByteValue)
-	storeBuff(w, d.publicKey)
-	storeUint64(w, d.nonce)
-
-	// Preamble - dynamic link data
-	storeBuff(w, d.signature)
-	storeUint64(w, d.contentVersion)
-	storeDynamicSizeBuff(w, d.iv.Bytes())
-
-	return io.MultiReader(
-		bytes.NewReader(w.Bytes()), // Preamble
-		d.GetEncryptedLinkReader(), // Main link data
-	)
-}
-
-func (d *PublicReader) toSignDataHasherPrefilled() hash.Hash {
-	h := sha256.New()
-
-	storeByte(h, signatureForLinkData)
-	storeDynamicSizeBuff(h, d.BlobName().Bytes())
-
-	return h
-}
-
-func (d *PublicReader) GreaterThan(d2 *PublicReader) bool {
-	// First step - compare versions
-	if d.contentVersion > d2.contentVersion {
-		return true
-	}
-	if d.contentVersion < d2.contentVersion {
-		return false
-	}
-
-	// Second step - compare hashed signatures.
-
-	hs1 := sha256.Sum256(d.signature)
-	hs2 := sha256.Sum256(d2.signature)
-
-	return bytes.Compare(hs1[:], hs2[:]) > 0
-}
-
-func (d *PublicReader) ivGeneratorPrefilled() cipherfactory.IVGenerator {
-	ivGenerator := cipherfactory.NewIVGenerator(blobtypes.DynamicLink)
-
-	storeDynamicSizeBuff(ivGenerator, d.BlobName().Bytes())
-	storeUint64(ivGenerator, d.contentVersion)
+	storeDynamicSizeBuff(ivGenerator, name.Bytes())
+	storeUint64(ivGenerator, contentVersion)
 
 	return ivGenerator
 }
 
-func (d *PublicReader) validateKeyInLinkData(key *common.BlobKey, r io.Reader) error {
+func keyValidationSeed(name *blob.Name) []byte {
+	return append(
+		[]byte{signatureForEncryptionKeyGeneration},
+		name.Bytes()...,
+	)
+}
+
+func validateKeyInLinkData(d *dynamicpublic.PublicReader, key *common.BlobKey, r io.Reader) error {
 	// At the beginning of the data there's the key validation block,
 	// that block contains a proof that the encryption key was deterministically derived
 	// from the blob name (thus preventing weak key attack)
@@ -283,18 +90,13 @@ func (d *PublicReader) validateKeyInLinkData(key *common.BlobKey, r io.Reader) e
 		return err
 	}
 
-	dataSeed := append(
-		[]byte{signatureForEncryptionKeyGeneration},
-		d.BlobName().Bytes()...,
-	)
-
 	// Key validation block contains the signature of data seed
-	if !ed25519.Verify(d.publicKey, dataSeed, signature) {
+	if !ed25519.Verify(d.PublicKey(), keyValidationSeed(d.BlobName()), signature) {
 		return ErrInvalidDynamicLinkKeyValidationBlockSignature
 	}
 
 	// That signature is fed into the key generator and builds the key
-	keyGenerator := cipherfactory.NewKeyGenerator(blobtypes.DynamicLink)
+	keyGenerator := cipherfactory.NewKeyGenerator(blobtypes.Dynamic)
 	_, _ = keyGenerator.Write(signature)
 	generatedKey := keyGenerator.Generate()
 
@@ -305,15 +107,29 @@ func (d *PublicReader) validateKeyInLinkData(key *common.BlobKey, r io.Reader) e
 	return nil
 }
 
-func (d *PublicReader) GetLinkDataReader(key *common.BlobKey) (io.Reader, error) {
-	r, err := cipherfactory.StreamCipherReader(key, d.iv, d.GetEncryptedLinkReader())
+// ReadLinkData reads and verifies the public dataset of a dynamic link from given
+// io.Reader and returns a reader of its decrypted and validated link data
+func ReadLinkData(name *blob.Name, r io.Reader, key *common.BlobKey) (io.Reader, error) {
+	pr, err := dynamicpublic.FromPublicData(name, r)
+	if err != nil {
+		return nil, err
+	}
+
+	return GetLinkDataReader(pr, key)
+}
+
+// GetLinkDataReader decrypts and validates link data of a verified public dataset
+// with given encryption key
+func GetLinkDataReader(d *dynamicpublic.PublicReader, key *common.BlobKey) (io.Reader, error) {
+	iv := common.BlobIVFromBytes(d.IV())
+
+	r, err := cipherfactory.StreamCipherReader(key, iv, d.GetEncryptedBlobDataReader())
 	if err != nil {
 		return nil, err
 	}
 
 	// While reading the data, it will be tee-ed to the hasher for IV calculation.
-	// That hasher will then
-	ivHasher := d.ivGeneratorPrefilled()
+	ivHasher := ivGeneratorPrefilled(d.BlobName(), d.ContentVersion())
 	r = io.TeeReader(r, ivHasher)
 
 	// Check the reserved byte, must be 0 now
@@ -325,7 +141,7 @@ func (d *PublicReader) GetLinkDataReader(key *common.BlobKey) (io.Reader, error)
 		return nil, ErrInvalidDynamicLinkInternalReservedByte
 	}
 
-	err = d.validateKeyInLinkData(key, r)
+	err = validateKeyInLinkData(d, key, r)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +149,7 @@ func (d *PublicReader) GetLinkDataReader(key *common.BlobKey) (io.Reader, error)
 	return validatingreader.CheckOnEOF(
 		r,
 		func() error {
-			if !d.iv.Equal(ivHasher.Generate()) {
+			if !iv.Equal(ivHasher.Generate()) {
 				return ErrInvalidDynamicLinkIVMismatch
 			}
 

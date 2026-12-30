@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -17,55 +17,80 @@ limitations under the License.
 package datastore
 
 import (
+	"bytes"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/blobtypes/staticpublic"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/stretchr/testify/require"
 )
 
+// requireValidatingDatastore ensures the datastore rejects a blob that
+// does not match its name and does not store it
+func requireValidatingDatastore(t *testing.T, ds DS) {
+	t.Helper()
+	data := []byte("Hello world")
+	name := staticpublic.NameFromData(data)
+	err := ds.Update(t.Context(), name, bytes.NewReader([]byte("Hello world!")))
+	require.ErrorIs(t, err, blobtypes.ErrValidationFailed)
+
+	exists, err := ds.Exists(t.Context(), name)
+	require.NoError(t, err)
+	require.False(t, exists)
+}
+
+func TestDatastoreAddress(t *testing.T) {
+	server := httptest.NewServer(WebInterface(datastore.InMemory()))
+	t.Cleanup(server.Close)
+
+	for _, d := range []struct {
+		create func(t *testing.T) (DS, error)
+		name   string
+	}{
+		{func(t *testing.T) (DS, error) { return InFileSystem(t.TempDir()) }, "InFileSystem"},
+		{func(t *testing.T) (DS, error) { return InRawFileSystem(t.TempDir()) }, "InRawFileSystem"},
+		{func(t *testing.T) (DS, error) { return datastore.InMemory(), nil }, "InMemory"},
+		{func(t *testing.T) (DS, error) { return FromWeb(server.URL + "/") }, "FromWeb"},
+	} {
+		t.Run(d.name, func(t *testing.T) {
+			ds, err := d.create(t)
+			require.NoError(t, err)
+
+			// The address format is checked by the conformance suites,
+			// the address can be used to open the same datastore again
+			ds2, err := FromLocation(ds.Address())
+			require.NoError(t, err)
+			require.Equal(t, ds.Kind(), ds2.Kind())
+			require.Equal(t, ds.Address(), ds2.Address())
+		})
+	}
+}
+
 func TestNewFromLocation(t *testing.T) {
 	for _, d := range []struct {
-		expectedMainType    any
-		expectedStorageType any
-		location            string
+		expectedType any
+		expectedKind string
+		location     string
 	}{
-		{
-			location:            "file://" + t.TempDir(),
-			expectedMainType:    &datastore{},
-			expectedStorageType: &fileSystem{},
-		},
-		{
-			location:            "file-raw://" + t.TempDir(),
-			expectedMainType:    &datastore{},
-			expectedStorageType: &rawFileSystem{},
-		},
-		{
-			location:            "memory://",
-			expectedMainType:    &datastore{},
-			expectedStorageType: &memory{},
-		},
-		{
-			location:            "http://some.domain.com",
-			expectedMainType:    &webConnector{},
-			expectedStorageType: nil,
-		},
-		{
-			location:            "https://some.domain.com",
-			expectedMainType:    &webConnector{},
-			expectedStorageType: nil,
-		},
-		{
-			location:            t.TempDir(),
-			expectedMainType:    &datastore{},
-			expectedStorageType: &fileSystem{},
-		},
+		{location: "file://" + t.TempDir(), expectedKind: "FileSystem"},
+		{location: "file-raw://" + t.TempDir(), expectedKind: "RawFileSystem"},
+		{location: "memory://", expectedKind: "Memory"},
+		{location: "http://some.domain.com", expectedType: &webConnector{}, expectedKind: "Web"},
+		{location: "https://some.domain.com", expectedType: &webConnector{}, expectedKind: "Web"},
+		{location: t.TempDir(), expectedKind: "FileSystem"},
 	} {
 		t.Run(d.location, func(t *testing.T) {
 			ds, err := FromLocation(d.location)
 			require.NoError(t, err)
-			require.IsType(t, d.expectedMainType, ds)
-			if d.expectedStorageType != nil {
-				require.IsType(t, d.expectedStorageType, ds.(*datastore).s)
+			if d.expectedType != nil {
+				require.IsType(t, d.expectedType, ds)
+			} else {
+				// Local datastores must validate blobs
+				requireValidatingDatastore(t, ds)
 			}
+			require.Equal(t, d.expectedKind, ds.Kind())
 		})
 	}
 

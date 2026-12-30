@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -17,8 +17,10 @@ limitations under the License.
 package dynamiclink
 
 import (
+	"bytes"
 	"testing"
 
+	"github.com/cinode/go-core/public/blobtypes/dynamicpublic"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,5 +32,25 @@ func TestPanicIf(t *testing.T) {
 		require.Panics(t, func() {
 			panicIf(true, "panic")
 		})
+	})
+}
+
+func TestReadDynamicSizeBuff(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		data, err := readDynamicSizeBuff(bytes.NewReader([]byte{2, 0xAB, 0xCD}), "test")
+		require.NoError(t, err)
+		require.Equal(t, []byte{0xAB, 0xCD}, data)
+	})
+	t.Run("size too large", func(t *testing.T) {
+		_, err := readDynamicSizeBuff(bytes.NewReader([]byte{0x80}), "test")
+		require.ErrorIs(t, err, dynamicpublic.ErrInvalidDynamicDataBlockSize)
+	})
+	t.Run("truncated", func(t *testing.T) {
+		_, err := readDynamicSizeBuff(bytes.NewReader([]byte{2, 0xAB}), "test")
+		require.ErrorIs(t, err, dynamicpublic.ErrInvalidDynamicDataTruncated)
+	})
+	t.Run("missing size", func(t *testing.T) {
+		_, err := readDynamicSizeBuff(bytes.NewReader(nil), "test")
+		require.ErrorIs(t, err, dynamicpublic.ErrInvalidDynamicDataTruncated)
 	})
 }

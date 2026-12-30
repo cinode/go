@@ -21,6 +21,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/cinode/go-core/public/blobtypes/dynamicpublic"
 )
 
 func panicIf(b bool, msg any) {
@@ -32,7 +34,7 @@ func panicIf(b bool, msg any) {
 func readBuff(r io.Reader, buff []byte, n string) error {
 	_, err := io.ReadFull(r, buff)
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return fmt.Errorf("%w while reading %s", ErrInvalidDynamicLinkDataTruncated, n)
+		return fmt.Errorf("%w while reading %s", dynamicpublic.ErrInvalidDynamicDataTruncated, n)
 	}
 	if err != nil {
 		return err
@@ -46,7 +48,7 @@ func readDynamicSizeBuff(r io.Reader, n string) ([]byte, error) {
 		return nil, err
 	}
 	if size >= 0x80 {
-		return nil, fmt.Errorf("%w while reading %s", ErrInvalidDynamicLinkDataBlockSize, n)
+		return nil, fmt.Errorf("%w while reading %s", dynamicpublic.ErrInvalidDynamicDataBlockSize, n)
 	}
 	ret := make([]byte, size)
 	err = readBuff(r, ret, n)
@@ -60,12 +62,6 @@ func readByte(r io.Reader, n string) (byte, error) {
 	var b [1]byte
 	err := readBuff(r, b[:], n)
 	return b[0], err
-}
-
-func readUint64(r io.Reader, n string) (uint64, error) {
-	var b [8]byte
-	err := readBuff(r, b[:], n)
-	return binary.BigEndian.Uint64(b[:]), err
 }
 
 // note: below raises errors through panics,

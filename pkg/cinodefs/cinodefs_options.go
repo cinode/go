@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -23,6 +23,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/cinode/go-core/public/blob"
 	"github.com/cinode/go/pkg/common"
 )
 
@@ -82,7 +83,7 @@ func RootWriterInfo(wi *WriterInfo) Option {
 			ErrInvalidWriterInfoData,
 		)}
 	}
-	bn, err := common.BlobNameFromBytes(wi.wi.BlobName)
+	bn, err := blob.NameFromBytes(wi.wi.BlobName)
 	if err != nil {
 		return errOption{fmt.Errorf(
 			"%w: %w",

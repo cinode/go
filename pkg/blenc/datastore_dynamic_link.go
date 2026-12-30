@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/cinode/go-core/public/blob"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/internal/blobtypes/dynamiclink"
 )
@@ -35,7 +36,7 @@ var (
 
 func (be *beDatastore) openDynamicLink(
 	ctx context.Context,
-	name *common.BlobName,
+	name *blob.Name,
 	key *common.BlobKey,
 ) (
 	io.ReadCloser,
@@ -48,13 +49,7 @@ func (be *beDatastore) openDynamicLink(
 		return nil, err
 	}
 
-	dl, err := dynamiclink.FromPublicData(name, rc)
-	if err != nil {
-		rc.Close()
-		return nil, err
-	}
-
-	linkReader, err := dl.GetLinkDataReader(key)
+	linkReader, err := dynamiclink.ReadLinkData(name, rc, key)
 	if err != nil {
 		rc.Close()
 		return nil, err
@@ -74,7 +69,7 @@ func (be *beDatastore) createDynamicLink(
 	ctx context.Context,
 	r io.Reader,
 ) (
-	*common.BlobName,
+	*blob.Name,
 	*common.BlobKey,
 	*common.AuthInfo,
 	error,
@@ -106,7 +101,7 @@ func (be *beDatastore) createDynamicLink(
 
 func (be *beDatastore) updateDynamicLink(
 	ctx context.Context,
-	name *common.BlobName,
+	name *blob.Name,
 	authInfo *common.AuthInfo,
 	key *common.BlobKey,
 	r io.Reader,

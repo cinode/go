@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -16,64 +16,16 @@ limitations under the License.
 
 package datastore
 
-import (
-	"context"
-	"io"
-
-	"github.com/cinode/go/pkg/blobtypes"
-	"github.com/cinode/go/pkg/common"
-)
-
-type datastore struct {
-	s storage
-}
-
-var _ DS = (*datastore)(nil)
-
-func (ds *datastore) Kind() string {
-	return ds.s.kind()
-}
-
-func (ds *datastore) Address() string {
-	return ds.s.address()
-}
-
-func (ds *datastore) Open(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
-	switch name.Type() {
-	case blobtypes.Static:
-		return ds.openStatic(ctx, name)
-	case blobtypes.DynamicLink:
-		return ds.openDynamicLink(ctx, name)
-	default:
-		return nil, blobtypes.ErrUnknownBlobType
-	}
-}
-
-func (ds *datastore) Update(ctx context.Context, name *common.BlobName, updateStream io.Reader) error {
-	switch name.Type() {
-	case blobtypes.Static:
-		return ds.updateStatic(ctx, name, updateStream)
-	case blobtypes.DynamicLink:
-		return ds.updateDynamicLink(ctx, name, updateStream)
-	default:
-		return blobtypes.ErrUnknownBlobType
-	}
-}
-
-func (ds *datastore) Exists(ctx context.Context, name *common.BlobName) (bool, error) {
-	return ds.s.exists(ctx, name)
-}
-
-func (ds *datastore) Delete(ctx context.Context, name *common.BlobName) error {
-	return ds.s.delete(ctx, name)
-}
+import "github.com/cinode/go-core/public/datastore"
 
 // InMemory constructs an in-memory datastore
 //
 // The content is lost if the datastore is destroyed (either by garbage collection
 // or by program termination)
+//
+// Deprecated: use github.com/cinode/go-core/public/datastore.InMemory instead.
 func InMemory() DS {
-	return &datastore{s: newStorageMemory()}
+	return datastore.InMemory()
 }
 
 // InFileSystem constructs a datastore using filesystem as a storage layer.
@@ -85,7 +37,7 @@ func InFileSystem(path string) (DS, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &datastore{s: s}, nil
+	return datastore.New(s), nil
 }
 
 // InRawFilesystem is a simplified storage that uses filesystem as a storage layer.
@@ -93,11 +45,11 @@ func InFileSystem(path string) (DS, error) {
 // Datastore files are stored directly under base58-encoded blob names.
 // This datastore should not be used for highly concurrent or highly modified
 // cases. The main purpose is to dump files to a disk in a form that can
-// be lated used in a classic web server and used as a static web source.
+// be later used in a classic web server and used as a static web source.
 func InRawFileSystem(path string) (DS, error) {
 	s, err := newStorageRawFilesystem(path)
 	if err != nil {
 		return nil, err
 	}
-	return &datastore{s: s}, nil
+	return datastore.New(s), nil
 }

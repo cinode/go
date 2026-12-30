@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -19,8 +19,9 @@ package datastore
 import (
 	"errors"
 
-	"github.com/cinode/go/pkg/blobtypes"
-	"github.com/cinode/go/pkg/common"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/datastore"
 )
 
 type webErrResponse struct {
@@ -32,8 +33,8 @@ var (
 	webErrMap = map[string]error{
 		"UNKNOWN_BLOB_TYPE":  blobtypes.ErrUnknownBlobType,
 		"VALIDATION_FAILED":  blobtypes.ErrValidationFailed,
-		"INVALID_BLOB_NAME":  common.ErrInvalidBlobName,
-		"UPLOAD_IN_PROGRESS": ErrUploadInProgress,
+		"INVALID_BLOB_NAME":  blob.ErrInvalidBlobName,
+		"UPLOAD_IN_PROGRESS": datastore.ErrUploadInProgress,
 		"NO_FORM_FIELD":      errNoData,
 	}
 )

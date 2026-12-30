@@ -24,19 +24,6 @@ jobs:
           go-version: "1.27"
       - uses: actions/checkout@v4
 
-      - name: Check if generated files are up to date
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          # Run go generate
-          go generate ./...
-
-          # Check if any files were modified
-          if [ -n "$(git status --porcelain)" ]; then
-            echo "Generated files are out of date. Please run 'go generate ./...' and commit the changes."
-            git diff
-            exit 1
-          fi
-
       - run: go vet ./...
       - run: |
           PREFIX="github.com/${GITHUB_REPOSITORY}"
@@ -46,9 +33,7 @@ jobs:
             $(
               go list ./... \
               | grep -v "${PREFIX}/cmd" \
-              | grep -v "${PREFIX}/testvectors" \
               | grep -v "${PREFIX}/pkg/cinodefs/protobuf" \
-              | grep -v "${PREFIX}/pkg/datastore/testutils/generate" \
             )
       - uses: ./.github/actions/upload-coverage
         if: github.server_url == 'https://github.com'

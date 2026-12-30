@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -27,8 +27,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/cinode/go-core/public/blobtypes"
 	"github.com/cinode/go/pkg/blenc"
-	"github.com/cinode/go/pkg/blobtypes"
 	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/internal/blobtypes/dynamiclink"
 	"github.com/cinode/go/pkg/internal/utilities/headwriter"
@@ -236,9 +236,9 @@ func (fs *cinodeFS) SetEntry(
 	whenReached := func(
 		ctx context.Context,
 		current node,
-		isWriteable bool,
+		isWritable bool,
 	) (node, dirtyState, error) {
-		if !isWriteable {
+		if !isWritable {
 			return nil, 0, ErrMissingWriterInfo
 		}
 		return &nodeUnloaded{ep: ep}, dsDirty, nil
@@ -259,9 +259,9 @@ func (fs *cinodeFS) ResetDir(ctx context.Context, path []string) error {
 	whenReached := func(
 		ctx context.Context,
 		current node,
-		isWriteable bool,
+		isWritable bool,
 	) (node, dirtyState, error) {
-		if !isWriteable {
+		if !isWritable {
 			return nil, 0, ErrMissingWriterInfo
 		}
 		return &nodeDirectory{
@@ -322,8 +322,8 @@ func (fs *cinodeFS) DeleteEntry(ctx context.Context, path []string) error {
 		ctx,
 		path[:len(path)-1],
 		traverseOptions{createNodes: true},
-		func(_ context.Context, reachedEntrypoint node, isWriteable bool) (node, dirtyState, error) {
-			if !isWriteable {
+		func(_ context.Context, reachedEntrypoint node, isWritable bool) (node, dirtyState, error) {
+			if !isWritable {
 				return nil, 0, ErrMissingWriterInfo
 			}
 
@@ -353,9 +353,9 @@ func (fs *cinodeFS) InjectDynamicLink(
 	whenReached := func(
 		ctx context.Context,
 		current node,
-		isWriteable bool,
+		isWritable bool,
 	) (node, dirtyState, error) {
-		if !isWriteable {
+		if !isWritable {
 			return nil, 0, ErrMissingWriterInfo
 		}
 

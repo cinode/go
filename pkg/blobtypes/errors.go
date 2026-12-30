@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -16,9 +16,14 @@ limitations under the License.
 
 package blobtypes
 
-import "errors"
+import "github.com/cinode/go-core/public/blobtypes"
 
-var (
-	ErrUnknownBlobType  = errors.New("unknown blob type")
-	ErrValidationFailed = errors.New("blob validation failed")
-)
+// ErrUnknownBlobType is returned when the blob type is not known
+//
+// Deprecated: use github.com/cinode/go-core/public/blobtypes.ErrUnknownBlobType instead.
+var ErrUnknownBlobType = blobtypes.ErrUnknownBlobType
+
+// ErrValidationFailed is returned when the blob does not pass validation
+//
+// Deprecated: use github.com/cinode/go-core/public/blobtypes.ErrValidationFailed instead.
+var ErrValidationFailed = blobtypes.ErrValidationFailed

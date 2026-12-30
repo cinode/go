@@ -149,9 +149,15 @@ jobs:
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+
       - name: Locate sample data
         run: |
-          echo "SAMPLE_DATA=$(pwd)/testvectors" >> "$GITHUB_ENV"
+          # Test vectors from go-core (pinned in go.mod) serve as sample data
+          GO_CORE_DIR="$( go mod download -json github.com/cinode/go-core | jq -r .Dir )"
+          echo "SAMPLE_DATA=${GO_CORE_DIR}/testvectors/data" >> "$GITHUB_ENV"
 
       - name: Select platform-specific images
         run: |

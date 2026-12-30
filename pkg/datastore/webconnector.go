@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -19,7 +19,6 @@ package datastore
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,10 +26,11 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/cinode/go/pkg/blobtypes"
-	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/internal/blobtypes/dynamiclink"
-	"github.com/cinode/go/pkg/internal/utilities/validatingreader"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/blobtypes/dynamicpublic"
+	"github.com/cinode/go-core/public/blobtypes/staticpublic"
+	"github.com/cinode/go-core/public/datastore"
 )
 
 var (
@@ -83,18 +83,18 @@ func (w *webConnector) Address() string {
 	return w.baseURL
 }
 
-func (w *webConnector) Open(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+func (w *webConnector) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	switch name.Type() {
 	case blobtypes.Static:
 		return w.openStatic(ctx, name)
-	case blobtypes.DynamicLink:
+	case blobtypes.Dynamic:
 		return w.openDynamicLink(ctx, name)
 	default:
 		return nil, blobtypes.ErrUnknownBlobType
 	}
 }
 
-func (w *webConnector) openStatic(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+func (w *webConnector) openStatic(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, w.baseURL+name.String(), http.NoBody)
 	if err != nil {
 		return nil, err
@@ -115,12 +115,12 @@ func (w *webConnector) openStatic(ctx context.Context, name *common.BlobName) (i
 		io.Reader
 		io.Closer
 	}{
-		Reader: validatingreader.NewHashValidation(res.Body, sha256.New(), name.Hash(), blobtypes.ErrValidationFailed),
+		Reader: staticpublic.NewValidatingReader(name, res.Body),
 		Closer: res.Body,
 	}, nil
 }
 
-func (w *webConnector) openDynamicLink(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+func (w *webConnector) openDynamicLink(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, w.baseURL+name.String(), http.NoBody)
 	if err != nil {
 		return nil, err
@@ -138,7 +138,7 @@ func (w *webConnector) openDynamicLink(ctx context.Context, name *common.BlobNam
 	}
 
 	buff := bytes.NewBuffer(nil)
-	_, err = dynamiclink.FromPublicData(name, io.TeeReader(res.Body, buff))
+	_, err = dynamicpublic.FromPublicData(name, io.TeeReader(res.Body, buff))
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +146,7 @@ func (w *webConnector) openDynamicLink(ctx context.Context, name *common.BlobNam
 	return io.NopCloser(bytes.NewReader(buff.Bytes())), nil
 }
 
-func (w *webConnector) Update(ctx context.Context, name *common.BlobName, r io.Reader) error {
+func (w *webConnector) Update(ctx context.Context, name *blob.Name, r io.Reader) error {
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPut,
@@ -168,7 +168,7 @@ func (w *webConnector) Update(ctx context.Context, name *common.BlobName, r io.R
 	return w.errCheck(res)
 }
 
-func (w *webConnector) Exists(ctx context.Context, name *common.BlobName) (bool, error) {
+func (w *webConnector) Exists(ctx context.Context, name *blob.Name) (bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, w.baseURL+name.String(), http.NoBody)
 	if err != nil {
 		return false, err
@@ -180,7 +180,7 @@ func (w *webConnector) Exists(ctx context.Context, name *common.BlobName) (bool,
 	defer res.Body.Close()
 
 	err = w.errCheck(res)
-	if errors.Is(err, ErrNotFound) {
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 
@@ -190,7 +190,7 @@ func (w *webConnector) Exists(ctx context.Context, name *common.BlobName) (bool,
 	return false, err
 }
 
-func (w *webConnector) Delete(ctx context.Context, name *common.BlobName) error {
+func (w *webConnector) Delete(ctx context.Context, name *blob.Name) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, w.baseURL+name.String(), http.NoBody)
 	if err != nil {
 		return err
@@ -216,7 +216,7 @@ func (w *webConnector) do(req *http.Request) (*http.Response, error) {
 
 func (w *webConnector) errCheck(res *http.Response) error {
 	if res.StatusCode == http.StatusNotFound {
-		return ErrNotFound
+		return datastore.ErrNotFound
 	}
 	if res.StatusCode == http.StatusBadRequest {
 		msg := webErrResponse{}

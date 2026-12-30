@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -21,9 +21,9 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
-	"github.com/cinode/go/pkg/datastore"
 	"github.com/stretchr/testify/require"
 )
 

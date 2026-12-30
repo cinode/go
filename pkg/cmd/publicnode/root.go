@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -29,7 +29,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cinode/go/pkg/datastore"
+	dsimpl "github.com/cinode/go/pkg/datastore"
 	"github.com/cinode/go/pkg/datastore/multisource"
 	"github.com/cinode/go/pkg/utilities/httpserver"
 )
@@ -66,14 +66,14 @@ func executeWithConfig(ctx context.Context, cfg *config) error {
 }
 
 func buildHTTPHandler(cfg *config) (http.Handler, error) {
-	mainDS, err := datastore.FromLocation(cfg.mainDSLocation)
+	mainDS, err := dsimpl.FromLocation(cfg.mainDSLocation)
 	if err != nil {
 		return nil, fmt.Errorf("could not create main datastore: %w", err)
 	}
 
-	additionalDSs := []datastore.DS{}
+	additionalDSs := []dsimpl.DS{} //nolint:staticcheck // FromLocation returns legacy DS
 	for _, loc := range cfg.additionalDSLocations {
-		ds, err := datastore.FromLocation(loc)
+		ds, err := dsimpl.FromLocation(loc)
 		if err != nil {
 			return nil, fmt.Errorf("could not create additional datastores: %w", err)
 		}
@@ -84,9 +84,9 @@ func buildHTTPHandler(cfg *config) (http.Handler, error) {
 		mainDS,
 		multisource.WithAdditionalDatastores(additionalDSs...),
 	)
-	handler := datastore.WebInterface(
+	handler := dsimpl.WebInterface(
 		ds,
-		datastore.WebInterfaceOptionLogger(cfg.log),
+		dsimpl.WebInterfaceOptionLogger(cfg.log),
 	)
 
 	if cfg.uploadUsername != "" || cfg.uploadPassword != "" {

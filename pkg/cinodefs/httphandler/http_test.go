@@ -28,9 +28,10 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/cinode/go-core/public/blob"
+	coredatastore "github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/blenc"
 	"github.com/cinode/go/pkg/cinodefs"
-	"github.com/cinode/go/pkg/common"
 	"github.com/cinode/go/pkg/datastore"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -38,10 +39,10 @@ import (
 
 type mockDatastore struct {
 	datastore.DS
-	openFunc func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error)
+	openFunc func(ctx context.Context, name *blob.Name) (io.ReadCloser, error)
 }
 
-func (m *mockDatastore) Open(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+func (m *mockDatastore) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	if m.openFunc != nil {
 		return m.openFunc(ctx, name)
 	}
@@ -65,7 +66,7 @@ func TestHandlerTestSuite(t *testing.T) {
 func (s *HandlerTestSuite) SetupTest() {
 	t := s.T()
 
-	s.ds = mockDatastore{DS: datastore.InMemory()}
+	s.ds = mockDatastore{DS: coredatastore.InMemory()}
 	fs, err := cinodefs.New(
 		t.Context(),
 		blenc.FromDatastore(&s.ds),
@@ -224,7 +225,7 @@ func (s *HandlerTestSuite) TestReadErrors() {
 
 	t.Run("dir read error", func(t *testing.T) {
 		mockErr := errors.New("mock error dir")
-		s.ds.openFunc = func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+		s.ds.openFunc = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 			switch n := name.String(); n {
 			case bNameDir:
 				return nil, mockErr
@@ -243,7 +244,7 @@ func (s *HandlerTestSuite) TestReadErrors() {
 
 	t.Run("file open error", func(t *testing.T) {
 		mockErr := errors.New("mock error file open")
-		s.ds.openFunc = func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+		s.ds.openFunc = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 			switch n := name.String(); n {
 			case bNameDir:
 				return s.ds.DS.Open(ctx, name)
@@ -262,7 +263,7 @@ func (s *HandlerTestSuite) TestReadErrors() {
 
 	t.Run("file read error with error header", func(t *testing.T) {
 		mockErr := errors.New("mock error file read with headers")
-		s.ds.openFunc = func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+		s.ds.openFunc = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 			switch n := name.String(); n {
 			case bNameDir:
 				return s.ds.DS.Open(ctx, name)
@@ -281,7 +282,7 @@ func (s *HandlerTestSuite) TestReadErrors() {
 
 	t.Run("file read error with partially sent data", func(t *testing.T) {
 		mockErr := errors.New("mock error file read without headers")
-		s.ds.openFunc = func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+		s.ds.openFunc = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 			switch n := name.String(); n {
 			case bNameDir:
 				return s.ds.DS.Open(ctx, name)

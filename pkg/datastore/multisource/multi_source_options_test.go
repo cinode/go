@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+//nolint:staticcheck // testing multisource with legacy datastore.DS
 package multisource
 
 import (
@@ -22,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	coredatastore "github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/datastore"
 	"github.com/stretchr/testify/require"
 )
@@ -30,13 +32,13 @@ func TestOptions(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
 	additionalDatastores := []datastore.DS{
-		datastore.InMemory(),
-		datastore.InMemory(),
-		datastore.InMemory(),
+		coredatastore.InMemory(),
+		coredatastore.InMemory(),
+		coredatastore.InMemory(),
 	}
 
 	ds := New(
-		datastore.InMemory(),
+		coredatastore.InMemory(),
 		WithDynamicDataRefreshTime(7*time.Second),
 		WithNotFoundRecheckTime(13*time.Second),
 		WithLogger(log),

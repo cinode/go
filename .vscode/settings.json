@@ -27,6 +27,7 @@
         "stretchr",
         "subdir",
         "testblobs",
+        "testutils",
         "testvectors",
         "validatingreader"
     ]

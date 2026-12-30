@@ -1,5 +1,5 @@
 /*
-Copyright © 2023 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -21,6 +21,7 @@ import (
 	"hash"
 	"io"
 
+	"github.com/cinode/go-core/public/blob"
 	"github.com/cinode/go/pkg/common"
 	"golang.org/x/crypto/chacha20"
 )
@@ -64,13 +65,13 @@ func (g ivGenerator) Generate() *common.BlobIV {
 	return common.BlobIVFromBytes(g.h.Sum(nil)[:chacha20.NonceSizeX])
 }
 
-func NewKeyGenerator(t common.BlobType) KeyGenerator {
+func NewKeyGenerator(t blob.Type) KeyGenerator {
 	h := sha256.New()
 	h.Write([]byte{preambleHashKey, reservedByteForKeyType, t.IDByte()})
 	return keyGenerator{h: h}
 }
 
-func NewIVGenerator(t common.BlobType) IVGenerator {
+func NewIVGenerator(t blob.Type) IVGenerator {
 	h := sha256.New()
 	h.Write([]byte{preambleHashIV, reservedByteForKeyType, t.IDByte()})
 	return ivGenerator{h: h}

@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -27,26 +27,27 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/cinode/go/pkg/blobtypes"
-	"github.com/cinode/go/pkg/common"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	coredatastore "github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/datastore"
 	"github.com/stretchr/testify/require"
 )
 
 type dsWrapper struct {
 	datastore.DS
-	openFn   func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error)
-	updateFn func(ctx context.Context, name *common.BlobName, r io.Reader) error
+	openFn   func(ctx context.Context, name *blob.Name) (io.ReadCloser, error)
+	updateFn func(ctx context.Context, name *blob.Name, r io.Reader) error
 }
 
-func (w *dsWrapper) Open(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+func (w *dsWrapper) Open(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 	if w.openFn != nil {
 		return w.openFn(ctx, name)
 	}
 	return w.DS.Open(ctx, name)
 }
 
-func (w *dsWrapper) Update(ctx context.Context, name *common.BlobName, r io.Reader) error {
+func (w *dsWrapper) Update(ctx context.Context, name *blob.Name, r io.Reader) error {
 	if w.updateFn != nil {
 		return w.updateFn(ctx, name, r)
 	}
@@ -61,19 +62,19 @@ type closeFunc struct {
 func (c *closeFunc) Close() error { return c.closeFn() }
 
 func TestDynamicLinkErrors(t *testing.T) {
-	dsw := dsWrapper{DS: datastore.InMemory()}
+	dsw := dsWrapper{DS: coredatastore.InMemory()}
 	be := FromDatastore(&dsw)
 
 	bn, key, _, err := be.Create(
 		t.Context(),
-		blobtypes.DynamicLink,
+		blobtypes.Dynamic,
 		strings.NewReader("Hello world!"),
 	)
 	require.NoError(t, err)
 
 	t.Run("handle error while opening blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
-		dsw.openFn = func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) { return nil, injectedErr }
+		dsw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
 
 		rc, err := be.Open(t.Context(), bn, key)
 		require.ErrorIs(t, err, injectedErr)
@@ -88,7 +89,7 @@ func TestDynamicLinkErrors(t *testing.T) {
 			dataLen := 0
 
 			t.Run(fmt.Sprintf("error at byte %d", i), func(t *testing.T) {
-				dsw.openFn = func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) {
+				dsw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) {
 					origRC, err := dsw.DS.Open(ctx, name)
 					require.NoError(t, err)
 
@@ -127,7 +128,7 @@ func TestDynamicLinkErrors(t *testing.T) {
 
 		bn, key, ai, err := be.Create(
 			t.Context(),
-			blobtypes.DynamicLink,
+			blobtypes.Dynamic,
 			bytes.NewReader(nil),
 		)
 		require.ErrorIs(t, err, injectedErr)
@@ -141,11 +142,11 @@ func TestDynamicLinkErrors(t *testing.T) {
 	t.Run("fail to store new dynamic link blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
 
-		dsw.updateFn = func(ctx context.Context, name *common.BlobName, r io.Reader) error { return injectedErr }
+		dsw.updateFn = func(ctx context.Context, name *blob.Name, r io.Reader) error { return injectedErr }
 
 		bn, key, ai, err := be.Create(
 			t.Context(),
-			blobtypes.DynamicLink,
+			blobtypes.Dynamic,
 			bytes.NewReader(nil),
 		)
 		require.ErrorIs(t, err, injectedErr)
@@ -161,12 +162,12 @@ func TestDynamicLinkErrors(t *testing.T) {
 
 		bn, key, ai, err := be.Create(
 			t.Context(),
-			blobtypes.DynamicLink,
+			blobtypes.Dynamic,
 			bytes.NewReader(nil),
 		)
 		require.NoError(t, err)
 
-		dsw.updateFn = func(ctx context.Context, name *common.BlobName, r io.Reader) error { return injectedErr }
+		dsw.updateFn = func(ctx context.Context, name *blob.Name, r io.Reader) error { return injectedErr }
 
 		err = be.Update(
 			t.Context(),

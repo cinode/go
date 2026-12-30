@@ -25,9 +25,9 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/cinode/go/pkg/blobtypes"
-	"github.com/cinode/go/pkg/common"
-	"github.com/cinode/go/pkg/datastore"
+	"github.com/cinode/go-core/public/blob"
+	"github.com/cinode/go-core/public/blobtypes"
+	"github.com/cinode/go-core/public/datastore"
 	"github.com/cinode/go/pkg/internal/utilities/securefifo"
 	"github.com/stretchr/testify/require"
 )
@@ -73,7 +73,7 @@ func TestStaticErrorTruncatedDatastore(t *testing.T) {
 
 	t.Run("handle error while opening blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
-		dsw.openFn = func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) { return nil, injectedErr }
+		dsw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
 
 		rc, err := be.Open(t.Context(), bn, key)
 		require.ErrorIs(t, err, injectedErr)
@@ -84,7 +84,7 @@ func TestStaticErrorTruncatedDatastore(t *testing.T) {
 
 	t.Run("handle error while opening blob", func(t *testing.T) {
 		injectedErr := errors.New("test")
-		dsw.openFn = func(ctx context.Context, name *common.BlobName) (io.ReadCloser, error) { return nil, injectedErr }
+		dsw.openFn = func(ctx context.Context, name *blob.Name) (io.ReadCloser, error) { return nil, injectedErr }
 
 		rc, err := be.Open(t.Context(), bn, key)
 		require.ErrorIs(t, err, injectedErr)
@@ -291,7 +291,7 @@ func TestStaticErrorTruncatedDatastore(t *testing.T) {
 			}, nil
 		}
 
-		dsw.updateFn = func(ctx context.Context, name *common.BlobName, r io.Reader) error { return injectedErr }
+		dsw.updateFn = func(ctx context.Context, name *blob.Name, r io.Reader) error { return injectedErr }
 
 		bn, key, ai, err := be.Create(
 			t.Context(),

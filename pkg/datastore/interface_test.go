@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 Bartłomiej Święcki (byo)
+Copyright © 2026 Bartłomiej Święcki (byo)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,36 +20,44 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/cinode/go-core/public/datastore"
+	"github.com/cinode/go-core/public/datastore/conformance"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
-func TestDatastoreTestSuite(t *testing.T) {
-	t.Run("InMemory", func(t *testing.T) {
-		suite.Run(t, &TestSuite{
-			CreateDS: func() (DS, error) { return InMemory(), nil },
-		})
-	})
-
+func TestDatastoreConformance(t *testing.T) {
 	t.Run("InFileSystem", func(t *testing.T) {
-		suite.Run(t, &TestSuite{
-			CreateDS: func() (DS, error) { return InFileSystem(t.TempDir()) },
+		conformance.RunDatastoreTests(t, func(t *testing.T) *datastore.DS {
+			ds, err := InFileSystem(t.TempDir())
+			require.NoError(t, err)
+			return ToCore(ds)
 		})
 	})
 
 	t.Run("InRawFileSystem", func(t *testing.T) {
-		suite.Run(t, &TestSuite{
-			CreateDS: func() (DS, error) { return InRawFileSystem(t.TempDir()) },
+		conformance.RunDatastoreTests(t, func(t *testing.T) *datastore.DS {
+			ds, err := InRawFileSystem(t.TempDir())
+			require.NoError(t, err)
+			return ToCore(ds)
 		})
 	})
 
 	t.Run("FromWeb", func(t *testing.T) {
-		suite.Run(t, &TestSuite{
-			CreateDS: func() (DS, error) {
-				server := httptest.NewServer(WebInterface(InMemory()))
-				t.Cleanup(func() { server.Close() })
+		conformance.RunDatastoreTests(t, func(t *testing.T) *datastore.DS {
+			server := httptest.NewServer(WebInterface(datastore.InMemory()))
+			t.Cleanup(func() { server.Close() })
 
-				return FromWeb(server.URL + "/")
-			},
+			ds, err := FromWeb(server.URL + "/")
+			require.NoError(t, err)
+			return ToCore(ds)
 		})
+	})
+}
+
+// Ensure the deprecated testify-based wrapper still works
+func TestDeprecatedTestSuite(t *testing.T) {
+	suite.Run(t, &TestSuite{
+		CreateDS: func() (DS, error) { return datastore.InMemory(), nil },
 	})
 }
